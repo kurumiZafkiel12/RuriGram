@@ -115,7 +115,7 @@ const auto kColorizeIgnoredKeys = base::flat_set<QLatin1String>{ {
 	qstr("premiumIconBg2"),
 } };
 
-constexpr auto kNightAccentColor = std::string_view("5288c1");
+constexpr auto kNightAccentColor = std::string_view("5c7cff");
 // Mirrors kMustBeContrast of the codegen style generator, in its order.
 const auto kContrastPairs = std::array{
 	std::pair(qstr("dialogsMenuIconFg"), qstr("dialogsBg")),
@@ -543,7 +543,129 @@ void Colorize(EmbeddedScheme &scheme, const style::colorizer &colorizer) {
 	}
 }
 
+void ApplyLiquidGlassPalette(style::palette &palette) {
+	// KurumiGram Liquid Glass palette tokens (glass.rs):
+	// Accent #5C7CFF, light ink #161A2E / chrome #FAFBFF, dark ink #F4F6FF / chrome #1C2046.
+	const auto dark = Ui::IsDarkPalette(palette);
+	const auto c = [](auto hex) { return style::ColorFromHex(hex); };
+	const auto curAccent = palette.windowBgActive()->c;
+	if (curAccent == c("40a7e3")
+		|| curAccent == c("238fe8")
+		|| curAccent == c("5288c1")
+		|| curAccent == c("39a5db")) {
+		const auto ruriAccent = c("5c7cff");
+		const auto ruriAccentOver = dark ? c("708cff") : c("4c6cf2");
+		const auto ruriAccentText = dark ? c("7d97ff") : c("4666f5");
+		for (const auto key : {
+			"windowBgActive",
+			"activeButtonBg",
+			"dialogsUnreadBg",
+			"msgFileInBg",
+			"msgFileOutBg",
+		}) {
+			palette.setColor(QLatin1String(key), ruriAccent);
+		}
+		palette.setColor(QLatin1String("activeButtonBgOver"), ruriAccentOver);
+		palette.setColor(QLatin1String("windowActiveTextFg"), ruriAccentText);
+	}
+	if (dark) {
+		const std::pair<const char*, QColor> darkTokens[] = {
+			{ "windowBg", c("12162e") },
+			{ "windowBgOver", c("1b2145") },
+			{ "windowBgRipple", c("242b57") },
+			{ "windowFg", c("f4f6ff") },
+			{ "windowFgOver", c("ffffff") },
+			{ "windowSubTextFg", c("b2bad6") },
+			{ "windowSubTextFgOver", c("dadff2") },
+			{ "windowBoldFg", c("f4f6ff") },
+			{ "windowBoldFgOver", c("ffffff") },
+			{ "windowDividerFg", c("2a3260") },
+			{ "windowShadowFg", c("080a18") },
+			{ "topBarBg", c("151936") },
+			{ "dialogsBg", c("12162e") },
+			{ "dialogsBgOver", c("1c2248") },
+			{ "dialogsBgRipple", c("252d5c") },
+			{ "dialogsNameFg", c("f4f6ff") },
+			{ "dialogsTextFg", c("b2bad6") },
+			{ "dialogsDateFg", c("939cc0") },
+			{ "historyComposeAreaBg", c("1c2046") },
+			{ "historyComposeAreaFg", c("f4f6ff") },
+			{ "historyPinnedBg", c("171c3c") },
+			{ "msgInBg", c("1e2447") },
+			{ "msgInBgSelected", c("2b3466") },
+			{ "msgOutBg", c("34468c") },
+			{ "msgOutBgSelected", c("465eb5") },
+			{ "historyTextInFg", c("f4f6ff") },
+			{ "historyTextOutFg", c("f4f6ff") },
+			{ "msgInDateFg", c("9ba5cc") },
+			{ "msgOutDateFg", c("c8d2ff") },
+			{ "boxBg", c("161b3a") },
+			{ "boxTextFg", c("f4f6ff") },
+			{ "boxTextFgGood", c("6ed68c") },
+			{ "boxTextFgError", c("ff6e82") },
+			{ "attentionButtonFg", c("ff6e82") },
+			{ "attentionButtonFgOver", c("ff8a9b") },
+			{ "menuBg", c("181d3e") },
+			{ "menuBgOver", c("222954") },
+			{ "menuFg", c("f4f6ff") },
+			{ "sideBarBg", c("10142b") },
+			{ "sideBarBgActive", c("1d244d") },
+			{ "sideBarTextFg", c("b2bad6") },
+		};
+		for (const auto &[name, color] : darkTokens) {
+			palette.setColor(QLatin1String(name), color);
+		}
+	} else {
+		const std::pair<const char*, QColor> lightTokens[] = {
+			{ "windowBg", c("f5f7ff") },
+			{ "windowBgOver", c("ebf0ff") },
+			{ "windowBgRipple", c("dfe6ff") },
+			{ "windowFg", c("161a2e") },
+			{ "windowFgOver", c("161a2e") },
+			{ "windowSubTextFg", c("58607e") },
+			{ "windowSubTextFgOver", c("303652") },
+			{ "windowBoldFg", c("161a2e") },
+			{ "windowBoldFgOver", c("161a2e") },
+			{ "windowDividerFg", c("d8e0fa") },
+			{ "topBarBg", c("f6f8ff") },
+			{ "dialogsBg", c("f5f7ff") },
+			{ "dialogsBgOver", c("eaefff") },
+			{ "dialogsBgRipple", c("dde5ff") },
+			{ "dialogsNameFg", c("161a2e") },
+			{ "dialogsTextFg", c("58607e") },
+			{ "dialogsDateFg", c("6f7899") },
+			{ "historyComposeAreaBg", c("fafbff") },
+			{ "historyComposeAreaFg", c("161a2e") },
+			{ "historyPinnedBg", c("f6f8ff") },
+			{ "msgInBg", c("ffffff") },
+			{ "msgInBgSelected", c("e8eeff") },
+			{ "msgOutBg", c("dce4ff") },
+			{ "msgOutBgSelected", c("c6d3ff") },
+			{ "historyTextInFg", c("161a2e") },
+			{ "historyTextOutFg", c("161a2e") },
+			{ "msgInDateFg", c("6f7899") },
+			{ "msgOutDateFg", c("4e5d94") },
+			{ "boxBg", c("fafbff") },
+			{ "boxTextFg", c("161a2e") },
+			{ "boxTextFgGood", c("2ea662") },
+			{ "boxTextFgError", c("eb5760") },
+			{ "attentionButtonFg", c("d63048") },
+			{ "attentionButtonFgOver", c("eb5760") },
+			{ "menuBg", c("fafbff") },
+			{ "menuBgOver", c("ecf0ff") },
+			{ "menuFg", c("161a2e") },
+			{ "sideBarBg", c("eef1ff") },
+			{ "sideBarBgActive", c("dfe6ff") },
+			{ "sideBarTextFg", c("58607e") },
+		};
+		for (const auto &[name, color] : lightTokens) {
+			palette.setColor(QLatin1String(name), color);
+		}
+	}
+}
+
 void ApplyAccentPalette(style::palette &palette) {
+	ApplyLiquidGlassPalette(palette);
 	// 选中行用强调色实底配白字，强调色偏浅时压暗到白字对比度至少 4.5:1。
 	// 所有主题统一覆盖，导入主题自带的这些配色不生效。
 	const auto white = QColor(255, 255, 255);
@@ -606,22 +728,22 @@ std::vector<EmbeddedScheme> EmbeddedThemes() {
 	return {
 		EmbeddedScheme{
 			EmbeddedType::Default,
+			qColor("f5f7ff"),
+			qColor("dce4ff"),
 			qColor("ffffff"),
-			qColor("d4edff"),
-			qColor("ffffff"),
-			qColor("d4edff"),
+			qColor("dce4ff"),
 			qColor("ffffff"),
 			name(tr::extras_ThemeSimpleWhite),
 			QString(),
-			qColor("238fe8")
+			qColor("5c7cff")
 		},
 		EmbeddedScheme{
 			EmbeddedType::Night,
-			qColor("212121"),
-			qColor("5ca7d4"),
-			qColor("6b808d"),
-			qColor("6b808d"),
-			qColor("5ca7d4"),
+			qColor("12162e"),
+			qColor("5c7cff"),
+			qColor("252b54"),
+			qColor("252b54"),
+			qColor("5c7cff"),
 			name(tr::extras_ThemeSimpleBlack),
 			":/gui/night.tdesktop-theme",
 			qColor(kNightAccentColor)
@@ -636,24 +758,24 @@ std::vector<QColor> DefaultAccentColors(EmbeddedType type) {
 	switch (type) {
 	case EmbeddedType::Default:
 		return {
+			qColor("5c7cff"),
 			qColor("45bce7"),
 			qColor("52b440"),
 			qColor("d46c99"),
 			qColor("df8a49"),
 			qColor("9978c8"),
 			qColor("c55245"),
-			qColor("687b98"),
 			qColor("dea922"),
 		};
 	case EmbeddedType::Night:
 		return {
+			qColor("5c7cff"),
 			qColor("58bfe8"),
 			qColor("466f42"),
 			qColor("aa6084"),
 			qColor("a46d3c"),
 			qColor("917bbd"),
 			qColor("ab5149"),
-			qColor("697b97"),
 			qColor("9b834b"),
 		};
 	}

@@ -448,13 +448,13 @@ QColor rootTintColor(not_null<const QWidget*> widget) {
 		!= int(::WindowMaterial::Acrylic)) {
 		return QColor(Qt::transparent);
 	}
-	// 根部只叠加一次中性色，以保证正文对比度。
+	// Liquid Glass (KurumiGram) translucent glass tint over Acrylic backdrop.
 	if (!Window::Theme::IsNightMode()) {
-		return QColor(255, 255, 255, 153);
+		return QColor(246, 248, 255, 165);
 	}
 	return dynamic_cast<const Ui::PopupMenu*>(widget->window())
-		? QColor(0, 0, 0, 153)
-		: QColor(27, 27, 27, 179);
+		? QColor(20, 24, 52, 196)
+		: QColor(18, 22, 48, 184);
 }
 
 QColor cardColor(const QWidget *widget, QColor opaque) {
@@ -463,14 +463,14 @@ QColor cardColor(const QWidget *widget, QColor opaque) {
 	}
 	if (widget->window()->property(kModeProperty).toInt()
 		== int(::WindowMaterial::Acrylic)) {
-		// 输入表面使用两成中性色，保留原生材质的背景色。
+		// Liquid Glass elevated panel tint (KurumiGram glass.rs chrome/bubble tone).
 		return Window::Theme::IsNightMode()
-			? QColor(0, 0, 0, 51)
-			: QColor(255, 255, 255, 51);
+			? QColor(200, 210, 255, 24)
+			: QColor(250, 251, 255, 118);
 	}
 	return Window::Theme::IsNightMode()
-		? QColor(0, 0, 0, 0xCC)
-		: QColor(0xFF, 0xFF, 0xFF, 0xCC);
+		? QColor(20, 24, 52, 0xCC)
+		: QColor(0xFA, 0xFB, 0xFF, 0xCC);
 }
 
 QColor secondaryColor(QColor normal) {
@@ -531,14 +531,15 @@ QColor widgetColor(
 	case Ui::WidgetColorRole::Background:
 		return normal.alpha() == 255 ? cardColor(widget.get(), normal) : normal;
 	case Ui::WidgetColorRole::Hover: {
-		auto result = st::windowFg->c;
-		result.setAlpha(26);
-		return result;
+		return Window::Theme::IsNightMode()
+			? QColor(220, 228, 255, 26)
+			: QColor(22, 26, 46, 20);
 	}
 	case Ui::WidgetColorRole::Border: {
-		auto result = st::windowFg->c;
-		result.setAlpha(38);
-		return result;
+		// Liquid Glass specular rim highlight.
+		return Window::Theme::IsNightMode()
+			? QColor(215, 224, 255, 48)
+			: QColor(92, 124, 255, 44);
 	}
 	}
 	Unexpected("Invalid widget color role.");

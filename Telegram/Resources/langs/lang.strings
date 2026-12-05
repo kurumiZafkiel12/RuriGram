@@ -9386,8 +9386,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "extras_Preferences" = "RuriGram Preferences";
 "extras_CategoryGeneral" = "General";
 "extras_CategoryAppearance" = "Appearance";
-"extras_ThemeSimpleWhite" = "Simple White";
-"extras_ThemeSimpleBlack" = "Simple Black";
+"extras_ThemeSimpleWhite" = "Liquid Glass Day";
+"extras_ThemeSimpleBlack" = "Liquid Glass Night";
 "extras_LocalThemeSaveError" = "Could not save the theme. Check that the data folder is writable and has enough free space.";
 "extras_LocalThemeRemoveError" = "Could not remove the saved theme. Please try again.";
 "extras_LocalThemeLoadError" = "Could not open the saved theme. Please import it again.";
@@ -9445,6 +9445,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "extras_UseQuickForwardMenu" = "Use quick forward menu";
 "extras_SendForwardFirst" = "Send comment after forwarding";
 "extras_MediaViewerInWindow" = "Open photos and videos inside the window";
+"extras_MediaViewerSettings" = "Media viewer";
+"extras_MediaViewerWheelZoom" = "Zoom with the mouse wheel";
+"extras_MediaViewerWheelZoomDescription" = "When enabled, hold Ctrl while scrolling to switch between photos and videos.";
 "extras_ViewerPrevious" = "Previous";
 "extras_ViewerNext" = "Next";
 "extras_ViewerRotate" = "Rotate";

@@ -403,6 +403,7 @@ public:
 	[[nodiscard]] bool useQuickForwardMenu() const { return _useQuickForwardMenu.current(); }
 	[[nodiscard]] bool sendForwardFirst() const { return _sendForwardFirst.current(); }
 	[[nodiscard]] bool mediaViewerInWindow() const { return _mediaViewerInWindow.current(); }
+	[[nodiscard]] bool mediaViewerWheelZoom() const { return _mediaViewerWheelZoom; }
 	[[nodiscard]] PeerIdDisplay showPeerId() const { return _showPeerId.current(); }
 	[[nodiscard]] bool showMessageSeconds() const { return _showMessageSeconds.current(); }
 	[[nodiscard]] bool smoothScrolling() const { return _smoothScrolling.current(); }
@@ -524,6 +525,7 @@ public:
 	void setUseQuickForwardMenu(bool val);
 	void setSendForwardFirst(bool val);
 	void setMediaViewerInWindow(bool val);
+	void setMediaViewerWheelZoom(bool val);
 	void setShowPeerId(PeerIdDisplay val);
 	void setShowMessageSeconds(bool val);
 	void setSmoothScrolling(bool val);
@@ -767,7 +769,7 @@ private:
 	rpl::variable<bool> _disableStories = false;
 	rpl::variable<bool> _hideGroupCalls = false;
 	rpl::variable<bool> _disableChatBackground = false;
-	rpl::variable<bool> _showBubbleOutline = false;
+	rpl::variable<bool> _showBubbleOutline = true;
 	rpl::variable<bool> _disableBubbleShadow = false;
 	rpl::variable<bool> _showOnlyAddedEmojisAndStickers = false;
 	rpl::variable<bool> _collapseSimilarChannels = true;
@@ -787,7 +789,7 @@ private:
 	rpl::variable<bool> _spoofWebviewAsAndroid = false;
 	rpl::variable<bool> _increaseWebviewHeight = false;
 	rpl::variable<bool> _increaseWebviewWidth = false;
-	rpl::variable<WindowMaterial> _windowMaterial = WindowMaterial::Off;
+	rpl::variable<WindowMaterial> _windowMaterial = WindowMaterial::Acrylic;
 	rpl::variable<NotificationStyle> _notificationStyle = NotificationStyle::Cards;
 	rpl::variable<bool> _removeMessageTail = false;
 	rpl::variable<bool> _disableNotificationsDelay = false;
@@ -861,6 +863,7 @@ private:
 	rpl::variable<bool> _sendForwardFirst = false;
 	// 图片和视频查看器只铺满主窗口，全屏改为按需进入。
 	rpl::variable<bool> _mediaViewerInWindow = true;
+	bool _mediaViewerWheelZoom = false;
 	rpl::variable<PeerIdDisplay> _showPeerId = PeerIdDisplay::BotApi;
 	rpl::variable<bool> _showMessageSeconds = false;
 	rpl::variable<bool> _smoothScrolling = true;
