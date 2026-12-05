@@ -1,0 +1,554 @@
+#include "extras/ui/settings/settings_extras.h"
+
+#include "lang_auto.h"
+#include "extras/extras_settings.h"
+#include "extras/ui/extras_userpic.h"
+#include "extras/ui/settings/extras_builder.h"
+#include "extras/ui/settings/settings_extras_utils.h"
+#include "extras/ui/settings/settings_main.h"
+#include "boxes/peer_list_box.h"
+#include "core/application.h"
+#include "data/data_user.h"
+#include "main/main_account.h"
+#include "main/main_domain.h"
+#include "main/main_session.h"
+#include "settings/settings_builder.h"
+#include "settings/settings_card_layout.h"
+#include "settings/settings_common.h"
+#include "styles/style_extras_icons.h"
+#include "styles/style_extras_styles.h"
+#include "styles/style_chat.h"
+#include "styles/style_chat_helpers.h"
+#include "styles/style_layers.h"
+#include "styles/style_menu_icons.h"
+#include "styles/style_settings.h"
+#include "styles/style_window.h"
+#include "ui/painter.h"
+#include "ui/vertical_list.h"
+#include "ui/boxes/single_choice_box.h"
+#include "ui/text/text.h"
+#include "ui/toast/toast.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/widgets/menu/menu_item_base.h"
+#include "ui/wrap/vertical_layout.h"
+#include "window/window_session_controller.h"
+
+namespace Settings {
+
+using namespace Builder;
+using namespace ExtrasBuilder;
+
+namespace {
+
+struct GhostPickerState {
+	rpl::variable<uint64> selectedUserId;
+	base::unique_qptr<Ui::PopupMenu> menu;
+	Ui::LinkButton *pickerButton = nullptr;
+	Fn<void()> refreshCheckboxes;
+};
+
+struct AccountUserpicGeometry {
+	QRect outer;
+	QRect inner;
+};
+
+[[nodiscard]] AccountUserpicGeometry AccountUserpic(int height) {
+	const auto line = st::mainMenuAccountLine;
+	const auto skip = 2 * line + st::lineWidth;
+	const auto full = st::mainMenuAccountSize + 2 * skip;
+	const auto outer = QRect(
+		st::defaultWhoRead.photoLeft
+			+ (st::defaultWhoRead.photoSize - full) / 2,
+		(height - full) / 2,
+		full,
+		full);
+	return {
+		.outer = outer,
+		.inner = QRect(
+			outer.x() + skip,
+			outer.y() + skip,
+			st::mainMenuAccountSize,
+			st::mainMenuAccountSize),
+	};
+}
+
+void PaintAccountOutline(Painter &p, QRect outer) {
+	const auto line = st::mainMenuAccountLine;
+	const auto shift = st::lineWidth + (line * 0.5);
+	const auto rect = QRectF(outer).marginsRemoved(QMarginsF(
+		shift,
+		shift,
+		shift,
+		shift));
+	auto hq = PainterHighQualityEnabler(p);
+	auto pen = st::windowBgActive->p;
+	pen.setWidthF(line);
+	p.setPen(pen);
+	p.setBrush(Qt::NoBrush);
+	ExtrasUserpic::PaintShape(p, rect);
+}
+
+class AccountAction final : public Ui::Menu::ItemBase {
+public:
+	AccountAction(
+		not_null<Ui::Menu::Menu*> parent,
+		const style::Menu &st,
+		UserData *user,
+		bool active,
+		Fn<void()> callback)
+	: ItemBase(parent, st)
+	, _dummyAction(Ui::CreateChild<QAction>(parent.get()))
+	, _user(user)
+	, _active(active)
+	, _st(st)
+	, _height(st::defaultWhoRead.photoSkip * 2 + st::defaultWhoRead.photoSize) {
+		setAcceptBoth(true);
+		fitToMenuWidth();
+
+		_text.setText(_st.itemStyle, user->name());
+		const auto goodWidth = st::defaultWhoRead.nameLeft
+			+ _text.maxWidth()
+			+ _st.itemPadding.right();
+		setMinWidth(std::clamp(goodWidth, _st.widthMin, _st.widthMax));
+
+		setActionTriggered(std::move(callback));
+
+		paintRequest(
+		) | rpl::on_next([=] {
+			paint(Painter(this));
+		}, lifetime());
+
+		enableMouseSelecting();
+	}
+
+	not_null<QAction*> action() const override { return _dummyAction; }
+	bool isEnabled() const override { return true; }
+
+protected:
+	int contentHeight() const override { return _height; }
+
+private:
+	void paint(Painter &&p) {
+		const auto selected = isSelected();
+		Ui::Menu::PaintItemBackground(
+			p,
+			_st,
+			QRect(0, 0, width(), _height),
+			selected);
+		if (isEnabled()) {
+			paintRipple(p, 0, 0);
+		}
+
+		const auto userpic = AccountUserpic(_height);
+		_user->paintUserpicLeft(
+			p,
+			_userpicView,
+			userpic.inner.x(),
+			userpic.inner.y(),
+			width(),
+			userpic.inner.width());
+		if (_active) {
+			PaintAccountOutline(p, userpic.outer);
+		}
+
+		p.setPen(selected ? _st.itemFgOver : _st.itemFg);
+		_text.drawLeftElided(
+			p,
+			st::defaultWhoRead.nameLeft,
+			(_height - _st.itemStyle.font->height) / 2,
+			width() - st::defaultWhoRead.nameLeft - _st.itemPadding.right(),
+			width());
+	}
+
+	const not_null<QAction*> _dummyAction;
+	UserData *_user = nullptr;
+	mutable Ui::PeerUserpicView _userpicView;
+	const bool _active = false;
+	const style::Menu &_st;
+	Ui::Text::String _text;
+	const int _height;
+};
+
+QString GetAccountName(uint64 userId) {
+	for (const auto &account : Core::App().domain().orderedAccounts()) {
+		if (account->sessionExists()
+			&& account->session().userId().bare == userId) {
+			return account->session().user()->name();
+		}
+	}
+	return QString();
+}
+
+void selectGhostProfile(GhostPickerState *state, uint64 userId) {
+	if (state->selectedUserId.current() == userId) {
+		return;
+	}
+	state->selectedUserId = userId;
+	state->pickerButton->setText(GetAccountName(userId));
+	state->refreshCheckboxes();
+}
+
+void BuildGhostEssentials(SectionBuilder &builder) {
+	builder.addPageContent([](const WidgetContext &wctx) {
+		const auto root = wctx.container;
+		const auto title = AddCardTitle(root, tr::extras_GhostEssentialsHeader());
+		auto container = AddCardGroup(root);
+		const auto controller = wctx.controller;
+
+		auto activeCount = 0;
+		for (const auto &account : Core::App().domain().orderedAccounts()) {
+			if (account->sessionExists()) {
+				++activeCount;
+			}
+		}
+
+		const auto initialUserId = controller->session().userId().bare;
+
+		const auto state = container->lifetime().make_state<GhostPickerState>();
+		state->selectedUserId = initialUserId;
+
+		const auto pickerButton = Ui::CreateChild<Ui::LinkButton>(
+			root.get(),
+			GetAccountName(initialUserId),
+			st::ghostPickerButton);
+		state->pickerButton = pickerButton;
+
+		const auto arrow = Ui::CreateChild<Ui::AbstractButton>(root.get());
+		{
+			const auto &icon = st::ghostPickerArrow;
+			arrow->resize(icon.size());
+			arrow->paintRequest(
+			) | rpl::on_next([=, &icon] {
+				auto p = QPainter(arrow);
+				icon.paint(p, 0, 0, arrow->width());
+			}, arrow->lifetime());
+		}
+		arrow->setCursor(style::cur_pointer);
+
+		const auto showPicker = activeCount > 1;
+		pickerButton->setVisible(true);
+		arrow->setVisible(showPicker);
+
+		rpl::combine(
+			title->geometryValue(),
+			root->widthValue(),
+			pickerButton->naturalWidthValue()
+		) | rpl::on_next([=](QRect r, int width, int natural) {
+			pickerButton->resizeToNaturalWidth(width / 2);
+			pickerButton->moveToRight(
+				st::settingsCardTitlePadding.right() + arrow->width() + st::normalFont->spacew / 2,
+				r.y() + (r.height() - pickerButton->height()) / 2,
+				width);
+			arrow->moveToLeft(
+				pickerButton->x() + pickerButton->width() + st::normalFont->spacew / 2,
+				r.y() + (r.height() - arrow->height()) / 2);
+		}, pickerButton->lifetime());
+
+		std::vector checkboxes{
+			NestedEntry{
+				tr::extras_DontReadMessages(tr::now),
+				[state] { return !ExtrasSettings::ghost(state->selectedUserId.current()).sendReadMessages(); },
+				[state](bool v) { ExtrasSettings::ghost(state->selectedUserId.current()).setSendReadMessages(!v); },
+				[state] { return ExtrasSettings::ghost(state->selectedUserId.current()).sendReadMessagesLocked(); },
+				[state](bool v) { ExtrasSettings::ghost(state->selectedUserId.current()).setSendReadMessagesLocked(v); }
+			},
+			NestedEntry{
+				tr::extras_DontReadStories(tr::now),
+				[state] { return !ExtrasSettings::ghost(state->selectedUserId.current()).sendReadStories(); },
+				[state](bool v) { ExtrasSettings::ghost(state->selectedUserId.current()).setSendReadStories(!v); },
+				[state] { return ExtrasSettings::ghost(state->selectedUserId.current()).sendReadStoriesLocked(); },
+				[state](bool v) { ExtrasSettings::ghost(state->selectedUserId.current()).setSendReadStoriesLocked(v); }
+			},
+			NestedEntry{
+				tr::extras_DontSendOnlinePackets(tr::now),
+				[state] { return !ExtrasSettings::ghost(state->selectedUserId.current()).sendOnlinePackets(); },
+				[state](bool v) { ExtrasSettings::ghost(state->selectedUserId.current()).setSendOnlinePackets(!v); },
+				[state] { return ExtrasSettings::ghost(state->selectedUserId.current()).sendOnlinePacketsLocked(); },
+				[state](bool v) { ExtrasSettings::ghost(state->selectedUserId.current()).setSendOnlinePacketsLocked(v); }
+			},
+			NestedEntry{
+				tr::extras_DontSendUploadProgress(tr::now),
+				[state] { return !ExtrasSettings::ghost(state->selectedUserId.current()).sendUploadProgress(); },
+				[state](bool v) { ExtrasSettings::ghost(state->selectedUserId.current()).setSendUploadProgress(!v); },
+				[state] { return ExtrasSettings::ghost(state->selectedUserId.current()).sendUploadProgressLocked(); },
+				[state](bool v) { ExtrasSettings::ghost(state->selectedUserId.current()).setSendUploadProgressLocked(v); }
+			},
+			NestedEntry{
+				tr::extras_SendOfflinePacketAfterOnline(tr::now),
+				[state] { return ExtrasSettings::ghost(state->selectedUserId.current()).sendOfflinePacketAfterOnline(); },
+				[state](bool v) { ExtrasSettings::ghost(state->selectedUserId.current()).setSendOfflinePacketAfterOnline(v); },
+				[state] { return ExtrasSettings::ghost(state->selectedUserId.current()).sendOfflinePacketAfterOnlineLocked(); },
+				[state](bool v) { ExtrasSettings::ghost(state->selectedUserId.current()).setSendOfflinePacketAfterOnlineLocked(v); }
+			},
+		};
+
+		auto collapsible = AddCollapsibleToggle(
+			container,
+			tr::extras_GhostModeToggle(),
+			std::move(checkboxes),
+			true,
+			tr::extras_GhostModeOptionShiftDescription(tr::now));
+		state->refreshCheckboxes = std::move(collapsible.refresh);
+		if (wctx.highlights && collapsible.widget) {
+			wctx.highlights->push_back(std::make_pair(
+				u"extras/ghostModeToggle"_q,
+				HighlightEntry{ collapsible.widget, {} }));
+		}
+
+		container = AddCardGroup(root);
+		const auto markReadButton = AddButtonWithIcon(
+			container,
+			tr::extras_MarkReadAfterAction(),
+			st::settingsButtonNoIcon
+		);
+		if (wctx.highlights) {
+			wctx.highlights->push_back(std::make_pair(
+				u"extras/markReadAfterAction"_q,
+				HighlightEntry{ markReadButton.get(), {} }));
+		}
+		markReadButton->toggleOn(
+			state->selectedUserId.value()
+			| rpl::map([](uint64 id) {
+				return ExtrasSettings::ghost(id).markReadAfterActionValue();
+			}) | rpl::flatten_latest()
+		)->toggledValue(
+		) | rpl::filter(
+			[=](bool enabled) {
+				return enabled != ExtrasSettings::ghost(state->selectedUserId.current()).markReadAfterAction();
+			}
+		) | on_next(
+			[=](bool enabled) {
+				auto &ghost = ExtrasSettings::ghost(state->selectedUserId.current());
+				ghost.setMarkReadAfterAction(enabled);
+				if (enabled) {
+					ghost.setUseScheduledMessages(false);
+				}
+			},
+			container->lifetime());
+		AddCardDescription(root, tr::extras_MarkReadAfterActionDescription());
+
+		container = AddCardGroup(root);
+		const auto scheduleButton = AddButtonWithIcon(
+			container,
+			tr::extras_UseScheduledMessages(),
+			st::settingsButtonNoIcon
+		);
+		if (wctx.highlights) {
+			wctx.highlights->push_back(std::make_pair(
+				u"extras/useScheduledMessages"_q,
+				HighlightEntry{ scheduleButton.get(), {} }));
+		}
+		scheduleButton->toggleOn(
+			state->selectedUserId.value()
+			| rpl::map([](uint64 id) {
+				return ExtrasSettings::ghost(id).useScheduledMessagesValue();
+			}) | rpl::flatten_latest()
+		)->toggledValue(
+		) | rpl::filter(
+			[=](bool enabled) {
+				return enabled != ExtrasSettings::ghost(state->selectedUserId.current()).useScheduledMessages();
+			}
+		) | on_next(
+			[=](bool enabled) {
+				auto &ghost = ExtrasSettings::ghost(state->selectedUserId.current());
+				ghost.setUseScheduledMessages(enabled);
+				if (enabled) {
+					ghost.setMarkReadAfterAction(false);
+				}
+			},
+			container->lifetime());
+		AddCardDescription(root, tr::extras_UseScheduledMessagesDescription());
+
+		container = AddCardGroup(root);
+		const auto silentOptions = std::vector<QString>{
+			tr::extras_SendWithoutSoundByDefaultNever(tr::now),
+			tr::extras_SendWithoutSoundByDefaultInGhostMode(tr::now),
+			tr::extras_SendWithoutSoundByDefaultAlways(tr::now),
+		};
+		const auto silentOptionText = state->selectedUserId.value(
+		) | rpl::map([=](uint64 id) {
+			return ExtrasSettings::ghost(id).sendWithoutSoundValue(
+			) | rpl::map([=](SendWithoutSoundOption value) {
+				return silentOptions[static_cast<int>(value)];
+			});
+		}) | rpl::flatten_latest();
+		const auto silentButton = AddButtonWithLabel(
+			container,
+			tr::extras_SendWithoutSoundByDefault(),
+			std::move(silentOptionText),
+			st::settingsButtonNoIcon);
+		if (wctx.highlights) {
+			wctx.highlights->push_back(std::make_pair(
+				u"extras/sendWithoutSound"_q,
+				HighlightEntry{ silentButton.get(), {} }));
+		}
+		silentButton->addClickHandler([=] {
+			controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+				const auto save = [=](int index) {
+					ExtrasSettings::ghost(state->selectedUserId.current()
+					).setSendWithoutSound(
+						static_cast<SendWithoutSoundOption>(index));
+				};
+				SingleChoiceBox(box, {
+					.title = tr::extras_SendWithoutSoundByDefault(),
+					.options = silentOptions,
+					.initialSelection = static_cast<int>(
+						ExtrasSettings::ghost(state->selectedUserId.current()
+						).sendWithoutSound()),
+					.callback = save,
+				});
+			}));
+		});
+		AddCardDescription(root, tr::extras_SendWithoutSoundByDefaultDescription());
+
+		container = AddCardGroup(root);
+		const auto suggestGhostModeButton = AddButtonWithIcon(
+			container,
+			tr::extras_SuggestGhostModeBeforeViewingStory(),
+			st::settingsButtonNoIcon);
+		if (wctx.highlights) {
+			wctx.highlights->push_back(std::make_pair(
+				u"extras/suggestGhostModeBeforeViewingStory"_q,
+				HighlightEntry{ suggestGhostModeButton.get(), {} }));
+		}
+		suggestGhostModeButton->toggleOn(
+			state->selectedUserId.value()
+			| rpl::map([](uint64 id) {
+				return ExtrasSettings::ghost(id).suggestGhostModeBeforeViewingStoryValue();
+			}) | rpl::flatten_latest()
+		)->toggledValue(
+		) | rpl::filter(
+			[=](bool enabled) {
+				return enabled != ExtrasSettings::ghost(state->selectedUserId.current()).suggestGhostModeBeforeViewingStory();
+			}
+		) | on_next(
+			[=](bool enabled) {
+				ExtrasSettings::ghost(state->selectedUserId.current()).setSuggestGhostModeBeforeViewingStory(enabled);
+			},
+			container->lifetime());
+		AddCardDescription(root, tr::extras_SuggestGhostModeBeforeViewingStoryDescription());
+
+		auto showMenu = [=] {
+			state->menu = base::make_unique_q<Ui::PopupMenu>(
+				pickerButton,
+				st::defaultPopupMenu);
+
+
+			for (const auto &account : Core::App().domain().orderedAccounts()) {
+				if (!account->sessionExists()) {
+					continue;
+				}
+				auto user = account->session().user();
+				auto id = account->session().userId().bare;
+				state->menu->addAction(
+					base::make_unique_q<AccountAction>(
+						state->menu->menu(),
+						st::defaultPopupMenu.menu,
+						user,
+						state->selectedUserId.current() == id,
+						[=] { selectGhostProfile(state, id); }));
+			}
+
+			state->menu->popup(
+				pickerButton->mapToGlobal(
+					QPoint(pickerButton->width(), pickerButton->height())));
+		};
+		pickerButton->setClickedCallback(showMenu);
+		arrow->setClickedCallback(showMenu);
+	});
+	builder.add(nullptr, [] {
+		return SearchEntry{
+			.id = u"extras/ghostModeToggle"_q,
+			.title = tr::extras_GhostModeToggle(tr::now),
+		};
+	});
+	builder.add(nullptr, [] {
+		return SearchEntry{
+			.id = u"extras/markReadAfterAction"_q,
+			.title = tr::extras_MarkReadAfterAction(tr::now),
+		};
+	});
+	builder.add(nullptr, [] {
+		return SearchEntry{
+			.id = u"extras/useScheduledMessages"_q,
+			.title = tr::extras_UseScheduledMessages(tr::now),
+		};
+	});
+	builder.add(nullptr, [] {
+		return SearchEntry{
+			.id = u"extras/sendWithoutSound"_q,
+			.title = tr::extras_SendWithoutSoundByDefault(tr::now),
+		};
+	});
+	builder.add(nullptr, [] {
+		return SearchEntry{
+			.id = u"extras/suggestGhostModeBeforeViewingStory"_q,
+			.title = tr::extras_SuggestGhostModeBeforeViewingStory(tr::now),
+		};
+	});
+}
+
+void BuildOther(SectionBuilder &builder, ExtrasSectionBuilder &extras) {
+	builder.addSubsectionTitle(tr::extras_MessageSavingOtherHeader());
+
+	extras.addSettingToggle({
+		.id = u"extras/localPremium"_q,
+		.title = tr::extras_LocalPremium(),
+		.getter = &ExtrasSettings::localPremium,
+		.setter = &ExtrasSettings::setLocalPremium,
+	});
+	extras.addSettingToggle({
+		.id = u"extras/disableAds"_q,
+		.title = tr::extras_DisableAds(),
+		.getter = &ExtrasSettings::disableAds,
+		.setter = &ExtrasSettings::setDisableAds,
+	});
+}
+
+const auto kMeta = BuildHelper({
+	.id = ExtrasGhost::Id(),
+	.parentId = ExtrasMain::Id(),
+	.title = &tr::extras_GhostModeToggle,
+	.icon = &st::menuIconGroupReactions,
+}, [](SectionBuilder &builder) {
+	auto extras = ExtrasSectionBuilder(builder);
+
+	if (!ExtrasSettings::getInstance().devFeaturesEnabled()) {
+		return;
+	}
+
+	builder.addSkip();
+	BuildGhostEssentials(builder);
+
+
+	extras.addSectionDivider();
+	BuildOther(builder, extras);
+	builder.addSkip();
+});
+
+} // namespace
+
+rpl::producer<QString> ExtrasGhost::title() {
+	return tr::extras_GhostModeToggle();
+}
+
+ExtrasGhost::ExtrasGhost(
+	QWidget *parent,
+	not_null<Window::SessionController*> controller)
+: Section(parent, controller)
+, _controller(controller) {
+	setupContent();
+}
+
+void ExtrasGhost::setupContent() {
+	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+	build(content, kMeta.build);
+	Ui::ResizeFitChild(this, content);
+}
+
+Type ExtrasGhostId() {
+	return ExtrasGhost::Id();
+}
+
+} // namespace Settings

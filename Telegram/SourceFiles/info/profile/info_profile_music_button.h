@@ -1,0 +1,52 @@
+/*
+This file is part of Telegram Desktop,
+the official desktop application for the Telegram messaging service.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#pragma once
+
+#include "ui/widgets/buttons.h"
+#include "ui/text/format_song_name.h"
+#include "ui/text/text.h"
+
+namespace Data {
+class DocumentMedia;
+}
+
+namespace Info::Profile {
+
+struct MusicButtonData {
+	Ui::Text::FormatSongName name;
+	QString title;
+	QString performer;
+	FullMsgId msgId;
+	std::shared_ptr<Data::DocumentMedia> mediaView;
+};
+
+class MusicButton final : public Ui::RippleButton {
+public:
+	MusicButton(QWidget *parent, MusicButtonData data, Fn<void()> handler);
+	~MusicButton();
+
+	void updateData(MusicButtonData data);
+	[[nodiscard]] rpl::producer<std::optional<QColor>> coverColorValue() const;
+
+private:
+	void loadCover(const MusicButtonData &data);
+	void setCover(QImage image);
+	void paintEvent(QPaintEvent *e) override;
+	int resizeGetHeight(int newWidth) override;
+
+	Ui::Text::String _performer;
+	Ui::Text::String _title;
+	QImage _cover;
+	std::shared_ptr<Data::DocumentMedia> _mediaView;
+	rpl::variable<std::optional<QColor>> _coverColor;
+	rpl::lifetime _downloadLifetime;
+	int _coverGeneration = 0;
+
+};
+
+} // namespace Info::Profile

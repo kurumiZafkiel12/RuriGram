@@ -1,0 +1,392 @@
+/*
+This file is part of Telegram Desktop,
+the official desktop application for the Telegram messaging service.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#include "window/window_main_menu_helpers.h"
+
+#include "apiwrap.h"
+#include "base/platform/base_platform_info.h"
+#include "boxes/about_box.h" // currentVersionShortText
+#include "data/data_channel.h"
+#include "data/data_chat.h"
+#include "data/data_document.h"
+#include "data/data_document_media.h"
+#include "data/data_file_origin.h"
+#include "data/data_session.h"
+#include "data/data_user.h"
+#include "extras/features/window_material/window_material.h"
+#include "extras/ui/components/drawer_menu.h"
+#include "inline_bots/bot_attach_web_view.h"
+#include "lang/lang_keys.h"
+#include "lottie/lottie_icon.h"
+#include "main/main_session.h"
+#include "ui/abstract_button.h"
+#include "ui/controls/userpic_button.h"
+#include "ui/layers/generic_box.h"
+#include "ui/new_badges.h"
+#include "ui/painter.h"
+#include "ui/rect.h"
+#include "ui/widgets/labels.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/widgets/tooltip.h"
+#include "ui/wrap/slide_wrap.h"
+#include "ui/ui_utility.h"
+#include "window/window_controller.h"
+#include "window/window_session_controller.h"
+#include "styles/style_extras_icons.h"
+#include "styles/style_chat.h"
+#include "styles/style_info.h"
+#include "styles/style_menu_icons.h"
+#include "styles/style_window.h"
+#include "styles/style_window_main_menu.h"
+
+namespace Window {
+
+not_null<Ui::AbstractButton*> AddVersionButton(
+		not_null<Ui::RpWidget*> parent,
+		const style::FlatLabel &st) {
+	const auto button = Ui::CreateChild<Ui::AbstractButton>(parent.get());
+	// 格式为“RuriGram v版本号 架构 [DEBUG]”，后两项由版本文本自带。
+	const auto version = u"v"_q + currentVersionShortText();
+	const auto label = Ui::CreateChild<Ui::FlatLabel>(
+		button,
+		rpl::single(tr::semibold(u"RuriGram"_q).append(' ').append(version)),
+		st);
+	label->setAttribute(Qt::WA_TransparentForMouseEvents);
+	label->sizeValue(
+	) | rpl::on_next([=](QSize size) {
+		button->resize(size);
+	}, button->lifetime());
+	if constexpr (!Platform::IsMacStoreBuild()
+		&& !Platform::IsWindowsStoreBuild()) {
+		Ui::InstallTooltip(button, [] {
+			if constexpr (Platform::IsLinux()) {
+				return u"Qt version: %1."_q.arg(QT_VERSION_STR);
+			} else {
+				return u"Build date: %1.\nQt version: %2."_q
+					.arg(__DATE__)
+					.arg(QT_VERSION_STR);
+			}
+		});
+	}
+	return button;
+}
+
+not_null<Ui::SettingsButton*> AddMyChannelsBox(
+		not_null<Ui::SettingsButton*> button,
+		not_null<SessionController*> controller,
+		bool chats) {
+	button->setAcceptBoth(true);
+
+	const auto requestIcon = [=, session = &controller->session()](
+			not_null<Ui::GenericBox*> box,
+			Fn<void(not_null<DocumentData*>)> done) {
+		const auto api = box->lifetime().make_state<MTP::Sender>(
+			&session->mtp());
+		api->request(MTPmessages_GetStickerSet(
+			Data::InputStickerSet({
+				.shortName = u"tg_placeholders_android"_q,
+			}),
+			MTP_int(0)
+		)).done([=](const MTPmessages_StickerSet &result) {
+			result.match([&](const MTPDmessages_stickerSet &data) {
+				const auto &v = data.vdocuments().v;
+				if (v.size() > 1) {
+					done(session->data().processDocument(v[1]));
+				}
+			}, [](const MTPDmessages_stickerSetNotModified &) {
+			});
+		}).send();
+	};
+	const auto addIcon = [=](not_null<Ui::GenericBox*> box) {
+		const auto size = QSize(st::mainMenuEmptySize, st::mainMenuEmptySize);
+		const auto widget = box->addRow(object_ptr<Ui::RpWidget>(box));
+		const auto icon = widget->lifetime().make_state<std::unique_ptr<Lottie::Icon>>();
+		widget->paintRequest(
+		) | rpl::on_next([=] {
+			auto p = QPainter(widget);
+			if (*icon) {
+				(*icon)->paint(p, (widget->width() - (*icon)->width()) / 2, 0);
+				return;
+			}
+			p.setFont(st::boxTextFont);
+			p.setPen(st::windowSubTextFg);
+			p.drawText(widget->rect(),
+				tr::lng_contacts_loading(tr::now), style::al_center);
+		}, widget->lifetime());
+		widget->resize(size);
+		widget->show();
+		box->verticalLayout()->resizeToWidth(box->width());
+		requestIcon(box, [=](not_null<DocumentData*> document) {
+			const auto view = document->createMediaView();
+			const auto origin = document->stickerSetOrigin();
+			rpl::single(rpl::empty)
+			| rpl::then(controller->session().downloaderTaskFinished()
+			) | rpl::take_while([=] {
+				if (view->bytes().isEmpty()) {
+					return true;
+				}
+				*icon = Lottie::MakeIcon({
+					.json = Images::UnpackGzip(view->bytes()),
+					.sizeOverride = size,
+				});
+				(*icon)->animate(
+					[=] { widget->update(); }, 0, (*icon)->framesCount());
+				return false;
+			}) | rpl::start(widget->lifetime());
+			view->automaticLoad(origin, nullptr);
+		});
+	};
+
+	const auto myChannelsBox = [=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(chats
+			? tr::lng_notification_groups()
+			: tr::lng_notification_channels());
+		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
+
+		const auto st = box->lifetime().make_state<style::UserpicButton>(
+			st::defaultUserpicButton);
+		st->photoSize = st::defaultPeerListItem.photoSize;
+		st->size = QSize(st->photoSize, st->photoSize);
+
+		const auto megagroupMark = u"[s] "_q;
+		const auto add = [&](
+				not_null<PeerData*> peer,
+				not_null<Ui::VerticalLayout*> container) {
+			const auto row = container->add(
+				object_ptr<Ui::AbstractButton>::fromRaw(
+					Ui::CreateSimpleSettingsButton(
+						container,
+						st::defaultRippleAnimation,
+						st::defaultSettingsButton.textBgOver)));
+			row->resize(row->width(), st::defaultPeerListItem.height);
+			const auto c = peer->asChannel();
+			const auto g = peer->asChat();
+			const auto count = c ? c->membersCount() : g->count;
+			const auto text = std::make_shared<Ui::Text::String>(
+				st::defaultPeerListItem.nameStyle,
+				((c && c->isMegagroup()) ? megagroupMark : QString())
+					+ peer->name());
+			const auto status = std::make_shared<Ui::Text::String>(
+				st::defaultTextStyle,
+				(g && !g->amIn())
+					? tr::lng_chat_status_unaccessible(tr::now)
+					: !peer->username().isEmpty()
+					? ('@' + peer->username())
+					: (count > 0)
+					? ((c && !c->isMegagroup())
+						? tr::lng_chat_status_subscribers
+						: tr::lng_chat_status_members)(
+							tr::now,
+							lt_count,
+							count)
+					: QString());
+			row->paintRequest() | rpl::on_next([=] {
+				auto p = QPainter(row);
+				const auto &st = st::defaultPeerListItem;
+				const auto availableWidth = row->width()
+					- st::boxRowPadding.right()
+					- st.namePosition.x();
+				p.setPen(st.nameFg);
+				auto context = Ui::Text::PaintContext{
+					.position = st.namePosition,
+					.outerWidth = availableWidth,
+					.availableWidth = availableWidth,
+					.elisionLines = 1,
+				};
+				text->draw(p, context);
+				p.setPen(st.statusFg);
+				context.position = st.statusPosition;
+				status->draw(p, context);
+			}, row->lifetime());
+			row->setClickedCallback([=] {
+				controller->showPeerHistory(peer);
+			});
+			using Button = Ui::UserpicButton;
+			const auto userpic = Ui::CreateChild<Button>(row, peer, *st);
+			userpic->move(st::defaultPeerListItem.photoPosition);
+			userpic->setAttribute(Qt::WA_TransparentForMouseEvents);
+		};
+
+		const auto inaccessibleWrap = box->verticalLayout()->add(
+			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+				box->verticalLayout(),
+				object_ptr<Ui::VerticalLayout>(box->verticalLayout())));
+		inaccessibleWrap->toggle(false, anim::type::instant);
+
+		const auto &data = controller->session().data();
+		auto ids = std::vector<PeerId>();
+		auto inaccessibleIds = std::vector<PeerId>();
+
+		if (chats) {
+			data.enumerateGroups([&](not_null<PeerData*> peer) {
+				peer = peer->migrateToOrMe();
+				if (ranges::contains(ids, peer->id)) {
+					return;
+				}
+				const auto c = peer->asChannel();
+				const auto g = peer->asChat();
+				if ((c && c->amCreator()) || (g && g->amCreator())) {
+					if (g && !g->amIn()) {
+						inaccessibleIds.push_back(peer->id);
+						add(peer, inaccessibleWrap->entity());
+					} else {
+						add(peer, box->verticalLayout());
+					}
+					ids.push_back(peer->id);
+				}
+			});
+		} else {
+			data.enumerateBroadcasts([&](not_null<ChannelData*> channel) {
+				if (channel->amCreator()
+					&& !channel->isCommunity()
+					&& !ranges::contains(ids, channel->id)) {
+					ids.push_back(channel->id);
+					add(channel, box->verticalLayout());
+				}
+			});
+		}
+		if (ids.empty()) {
+			addIcon(box);
+		}
+		if (!inaccessibleIds.empty()) {
+			const auto icon = [=] {
+				return !inaccessibleWrap->toggled()
+					? &st::menuIconGroups
+					: &st::menuIconGroupsHide;
+			};
+			auto button = object_ptr<Ui::IconButton>(box, st::backgroundSwitchToDark);
+			button->setClickedCallback([=, raw = button.data()] {
+				inaccessibleWrap->toggle(
+					!inaccessibleWrap->toggled(),
+					anim::type::normal);
+				raw->setIconOverride(icon(), icon());
+			});
+			button->setIconOverride(icon(), icon());
+			box->addTopButton(std::move(button));
+		}
+	};
+
+	using Menu = base::unique_qptr<Ui::PopupMenu>;
+	const auto menu = button->lifetime().make_state<Menu>();
+	button->addClickHandler([=](Qt::MouseButton which) {
+		if (which != Qt::RightButton) {
+			return;
+		}
+
+		(*menu) = base::make_unique_q<Ui::PopupMenu>(
+			button,
+			st::popupMenuWithIcons);
+		(*menu)->addAction(
+			(chats ? tr::lng_menu_my_groups : tr::lng_menu_my_channels)(
+				tr::now),
+			[=] { controller->uiShow()->showBox(Box(myChannelsBox)); },
+			chats ? &st::menuIconGroups : &st::menuIconChannel);
+		(*menu)->popup(QCursor::pos());
+	});
+
+	return button;
+}
+
+void SetupMenuBots(
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller,
+		const style::color &iconFg) {
+	const auto wrap = container->add(
+		object_ptr<Ui::VerticalLayout>(container));
+	wrap->setProperty("drawerItem", u"bots"_q);
+	const auto bots = &controller->session().attachWebView();
+	// 图标保存颜色地址，需指向调用方持有的颜色而非闭包副本。
+	const auto iconColor = &iconFg;
+	const auto iconLoadLifetime = wrap->lifetime().make_state<
+		rpl::lifetime
+	>();
+
+	rpl::single(
+		rpl::empty
+	) | rpl::then(
+		bots->attachBotsUpdates()
+	) | rpl::on_next([=] {
+		const auto width = container->widthNoMargins();
+		wrap->clear();
+		for (const auto &bot : bots->attachBots()) {
+			const auto user = bot.user;
+			if (!bot.inMainMenu || !bot.media || user->isOldWalletBot()) {
+				continue;
+			} else if (const auto media = bot.media; !media->loaded()) {
+				if (!*iconLoadLifetime) {
+					const auto &session = user->session();
+					*iconLoadLifetime = session.downloaderTaskFinished(
+					) | rpl::on_next([=] {
+						if (media->loaded()) {
+							iconLoadLifetime->destroy();
+							bots->notifyBotIconLoaded();
+						}
+					});
+				}
+				continue;
+			}
+			const auto button = wrap->add(object_ptr<Ui::SettingsButton>(
+				wrap,
+				rpl::single(bot.name),
+				st::mainMenuButton));
+			ExtrasFeatures::WindowMaterial::watchSurface(button);
+			const auto menu = button->lifetime().make_state<
+				base::unique_qptr<Ui::PopupMenu>
+			>();
+			// 官方钱包机器人（@wallet）下发的图标与菜单其余图标风格不同，用内置图标替代
+			const auto walletBot = (user->username() == u"wallet"_q);
+			const auto icon = walletBot
+				? Ui::CreateChild<InlineBots::MenuBotIcon>(
+					button,
+					&st::extrasWalletBotIcon)
+				: Ui::CreateChild<InlineBots::MenuBotIcon>(
+					button,
+					bot.media);
+			icon->setColor(*iconColor);
+			ExtrasUi::fitDrawerIcon(icon);
+			button->heightValue(
+			) | rpl::on_next([=](int height) {
+				icon->move(
+					st::mainMenuButton.iconLeft,
+					(height - icon->height()) / 2);
+			}, button->lifetime());
+			const auto weak = base::make_weak(container);
+			const auto show = controller->uiShow();
+			button->setAcceptBoth(true);
+			button->clicks(
+			) | rpl::on_next([=](Qt::MouseButton which) {
+				if (which == Qt::LeftButton) {
+					bots->open({
+						.bot = user,
+						.context = { .controller = controller },
+						.source = InlineBots::WebViewSourceMainMenu(),
+					});
+					if (weak) {
+						controller->window().hideSettingsAndLayer();
+					}
+				} else {
+					(*menu) = nullptr;
+					(*menu) = base::make_unique_q<Ui::PopupMenu>(
+						button,
+						st::popupMenuWithIcons);
+					(*menu)->addAction(
+						tr::lng_bot_remove_from_menu(tr::now),
+						[=] { bots->removeFromMenu(show, user); },
+						&st::menuIconDelete);
+					(*menu)->popup(QCursor::pos());
+				}
+			}, button->lifetime());
+
+			if (bots->showMainMenuNewBadge(bot)) {
+				Ui::NewBadge::AddToRight(button);
+			}
+		}
+		wrap->resizeToWidth(width);
+	}, wrap->lifetime());
+}
+
+} // namespace Window

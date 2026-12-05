@@ -1,0 +1,12 @@
+<RCC>
+    <qresource prefix="/gui">
+        <file alias="fonts/NotoSansBamum-Regular.ttf">../../fonts/NotoSansBamum-Regular.ttf</file>
+        <file alias="art/extras/default/app.png">../../art/icon512.png</file>
+        <file alias="art/extras/default/app_icon.ico">../../art/extras/default/app_icon.ico</file>
+        <file alias="icons/extras/nocover.svg">../../icons/extras/nocover.svg</file>
+        <file alias="icons/extras/sticker_preview.svg">../../icons/extras/sticker_preview.svg</file>
+        <file alias="emoji/emoji_presets.json">../../emoji/emoji_presets.json</file>
+        <file alias="langs/extras/en.json">../../langs/extras/en.json</file>
+        <file alias="langs/extras/zh-hans.json">../../langs/extras/zh-hans.json</file>
+    </qresource>
+</RCC>
