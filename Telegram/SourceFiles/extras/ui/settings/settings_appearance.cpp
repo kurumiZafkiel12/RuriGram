@@ -6,6 +6,7 @@
 #include "extras/extras_settings.h"
 #include "extras/extras_ui_settings.h"
 #include "extras/features/custom_logo/custom_logo.h"
+#include "extras/features/sidebar_wallpaper.h"
 #include "extras/ui/boxes/font_selector.h"
 #include "extras/ui/components/avatar_corners_preview.h"
 #include "extras/ui/components/drawer_menu.h"
@@ -16,6 +17,7 @@
 #include "settings/sections/settings_chat.h"
 #include "inline_bots/bot_attach_web_view.h"
 #include "main/main_session.h"
+#include "mainwindow.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common.h"
 #include "styles/style_extras_icons.h"
@@ -554,6 +556,48 @@ const auto kMeta = BuildHelper({
 		.targetSection = ChatId(),
 		.icon = { &st::menuIconPalette },
 		.description = rpl::single(u"切换浅色/深色主题、自定义强调色与聊天壁纸"_q),
+	});
+	builder.addButton({
+		.id = u"extras/appearance/sidebarWallpaper"_q,
+		.title = rpl::single(u"侧栏背景（聊天列表壁纸）"_q),
+		.icon = { &st::menuIconPhoto },
+		.label = rpl::single(rpl::empty)
+			| rpl::then(ExtrasFeatures::SidebarWallpaper::changes())
+			| rpl::map([] { return ExtrasFeatures::SidebarWallpaper::modeLabel(); }),
+		.onClick = [controller = builder.controller()] {
+			const auto current = int(ExtrasFeatures::SidebarWallpaper::mode());
+			controller->show(Box(
+				SingleChoiceBox,
+				SingleChoiceBoxArgs{
+					.title = rpl::single(u"侧栏背景"_q),
+					.options = {
+						u"共用聊天背景（推荐）"_q,
+						u"自定义图片..."_q,
+						u"关闭（纯色背景）"_q,
+					},
+					.initialSelection = current,
+					.callback = [=](int value) {
+						using Mode = ExtrasFeatures::SidebarWallpaper::Mode;
+						if (value == int(Mode::CustomImage)) {
+							const auto filters = FileDialog::AllOrImagesFilter();
+							FileDialog::GetOpenPath(
+								QPointer<QWidget>(controller->widget().get()),
+								u"选择侧栏背景图片"_q,
+								filters,
+								[=](const FileDialog::OpenResult &result) {
+									if (!result.paths.isEmpty()) {
+										ExtrasFeatures::SidebarWallpaper::setCustomImage(
+											result.paths.front());
+									}
+								});
+						} else if (value == int(Mode::SharedWithChat)) {
+							ExtrasFeatures::SidebarWallpaper::setMode(Mode::SharedWithChat);
+						} else {
+							ExtrasFeatures::SidebarWallpaper::setMode(Mode::Off);
+						}
+					},
+				}));
+		},
 	});
 	buildWindowMaterial(builder);
 	builder.addDivider();

@@ -16,8 +16,8 @@ constexpr auto kDownsample = 2;
 constexpr auto kBlurRadius = 2;
 constexpr auto kBlurPadding = kDownsample * kBlurRadius + 10;
 constexpr auto kFrameInterval = 16;
-constexpr auto kDarkTintOpacity = 0.14;
-constexpr auto kLightTintOpacity = 0.18;
+constexpr auto kDarkTintOpacity = 0.08;
+constexpr auto kLightTintOpacity = 0.12;
 
 [[nodiscard]] inline float sdRoundedBox(
 		float px,
@@ -218,8 +218,8 @@ void ChatFrostedBackground::paint(QPainter &p, QRect area, QColor tint) {
 		const auto rad = (area.height() <= 72)
 			? std::min(hx, hy)
 			: std::min(std::min(hx, hy), 24.0f / kDownsample);
-		const auto bevel = std::clamp(std::min(hx, hy) * 0.42f, 4.0f, 12.0f);
-		const auto maxBend = 14.0f;
+		const auto bevel = std::clamp(std::min(hx, hy) * 0.44f, 4.0f, 13.0f);
+		const auto maxBend = 18.0f;
 
 		const auto hasBlur = !i->blurred.isNull()
 			&& i->blurred.size() == i->sample.size();
@@ -272,19 +272,14 @@ void ChatFrostedBackground::paint(QPainter &p, QRect area, QColor tint) {
 				auto g = qGreen(core) * (1.0f - mixW) + qGreen(cG) * mixW;
 				auto b = qBlue(core) * (1.0f - mixW) + qBlue(cB) * mixW;
 
-				// Subtle crystal brightening + iOS 27 dark inner ring just inside the outer Fresnel rim.
-				const auto darkRing = std::exp(-std::pow((distIn - 1.8f) / 1.1f, 2.0f))
-					* (darkTint ? 18.0f : 14.0f);
-				const auto light1 = std::max(0.0f, -(nx * 0.55f + ny * 0.84f));
-				const auto light2 = std::max(0.0f, (nx * 0.55f + ny * 0.84f));
-				const auto edgeBand = std::exp(-std::pow(distIn / 1.3f, 2.0f));
-				const auto rimGlow = edgeBand * (light1 * 0.95f + light2 * 0.55f + 0.12f)
-					* (darkTint ? 105.0f : 135.0f);
+				// Subtle crystal brightening + iOS 27 dark inner depth ring (no blurry white halo on downsampled pixels).
+				const auto darkRing = std::exp(-std::pow((distIn - 1.6f) / 1.0f, 2.0f))
+					* (darkTint ? 16.0f : 12.0f);
 
 				dst[x] = qRgba(
-					std::clamp(int(r * 1.05f + 4.0f + rimGlow - darkRing), 0, 255),
-					std::clamp(int(g * 1.05f + 4.0f + rimGlow - darkRing), 0, 255),
-					std::clamp(int(b * 1.06f + 5.0f + rimGlow - darkRing), 0, 255),
+					std::clamp(int(r * 1.04f + 2.0f - darkRing), 0, 255),
+					std::clamp(int(g * 1.04f + 2.0f - darkRing), 0, 255),
+					std::clamp(int(b * 1.05f + 3.0f - darkRing), 0, 255),
 					255);
 			}
 		}

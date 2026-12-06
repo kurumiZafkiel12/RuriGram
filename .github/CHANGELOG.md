@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.8
+
+- **Shared / Custom Sidebar Wallpaper & Crash-Free Bottom Dock Glass**:
+  - Added `SidebarWallpaper` (`RuriGram Settings -> Appearance -> 侧栏背景`): defaults to **Shared with Chat Wallpaper**, with options to pick any **Custom Image** or turn **Off**.
+  - Wired a 100% pure-`QPainter` `FloatingSurfaceHost` backdrop for the Plan A bottom floating Liquid Glass Tab Island and circular Settings orb (zero `QWidget::render()` crash risk) so the left dock refracts your wallpaper seamlessly.
+- **Translucent Liquid Glass Message Bubbles**:
+  - Upgraded `PaintSolidBubble` to single-path translucent glass fill (`0.56` outgoing / `0.48` incoming) with iOS 27 dark inner hairline and 142-degree directional Fresnel specular rim so the chat wallpaper shines cleanly through every message bubble.
+- **Sharper Crystal-Clear Floating Glass Optics**:
+  - Removed double-drawn downsampled white rim halo from `ChatFrostedBackground` and lowered glass veil opacity (`0.08` dark / `0.12` light), leaving pure SDF Snell edge refraction + HiDPI 1.0px Fresnel rim.
+
 ## 0.0.7
 
 - **Hotfix for v0.0.6 Startup Crash**:

@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extras/features/custom_logo/custom_logo.h"
 #include "extras/features/music_player/music_player_floating.h"
 
+#include "extras/features/sidebar_wallpaper.h"
 #include "extras/features/window_material/window_material.h"
 #include "extras/ui/boxes/update_box.h"
 #include "extras/ui/components/floating_surface.h"
@@ -589,6 +590,36 @@ Widget::Widget(
 	) | rpl::on_next([=] {
 		listScrollUpdated();
 	}, lifetime());
+
+	// Pure-QPainter backdrop host for Plan A bottom floating Liquid Glass dock (zero QWidget::render, 100% crash-free).
+	_dialogsGlassHost = std::make_unique<ExtrasUi::FloatingSurfaceHost>(
+		this,
+		[=](Painter &p, QRect area) {
+			if (_showAnimation) {
+				return false;
+			}
+			if (ExtrasFeatures::SidebarWallpaper::paint(p, this->controller(), size(), area, false)) {
+				return true;
+			}
+			p.fillRect(area, st::dialogsBg);
+			return true;
+		});
+	const auto syncSidebarWallpaper = [=] {
+		const auto active = ExtrasFeatures::SidebarWallpaper::isActive();
+		_scroll->setAttribute(Qt::WA_OpaquePaintEvent, !active);
+		if (const auto vp = _scroll->viewport()) {
+			vp->setAutoFillBackground(!active);
+			vp->setAttribute(Qt::WA_OpaquePaintEvent, !active);
+		}
+		if (_dialogsGlassHost) {
+			_dialogsGlassHost->invalidate();
+		}
+		update();
+	};
+	ExtrasFeatures::SidebarWallpaper::changes() | rpl::on_next(
+		syncSidebarWallpaper,
+		lifetime());
+	syncSidebarWallpaper();
 
 	session().data().chatsListChanges(
 	) | rpl::filter([=](Data::Folder *folder) {
@@ -5597,13 +5628,21 @@ void Widget::paintEvent(QPaintEvent *e) {
 		_showAnimation->paintContents(p);
 		return;
 	}
+	const auto sidebarWallpaperPainted = ExtrasFeatures::SidebarWallpaper::paint(
+		p,
+		controller(),
+		size(),
+		r,
+		true);
 	const auto bg = ExtrasFeatures::WindowMaterial::surfaceColor(this, anim::brush(
 		st::dialogsBg,
 		st::dialogsBgOver,
 		_childListShown.current()).color());
 	auto above = QRect(0, 0, width(), _scroll->y());
 	if (above.intersects(r)) {
-		p.fillRect(above.intersected(r), bg);
+		if (!sidebarWallpaperPainted) {
+			p.fillRect(above.intersected(r), bg);
+		}
 		if (const auto header = listHeaderHeight()) {
 			p.setFont(st::dialogsHeadingFont);
 			p.setPen(st::windowBoldFg);

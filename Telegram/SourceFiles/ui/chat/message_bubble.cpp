@@ -539,56 +539,76 @@ void PaintSolidBubble(QPainter &p, const SimpleBubble &args) {
 		? QPoint(0, tail.height())
 		: QPoint(tail.width(), tail.height());
 
-	PaintBubbleGeneric(args, [&](const QRect &rect) {
-		p.fillRect(rect, bg);
-	}, [&](int x, int y, int index, Corner size) {
-		auto &corners = (size == Corner::Large)
-			? st.msgBgCornersLarge
-			: st.msgBgCornersSmall;
-		p.drawPixmap(x, y, corners.p[index]);
-	}, [&](const QPoint &bottomPosition) {
-		// 尖角沿用气泡底色，不参与控件前景色适配。
-		tail.paint(p, bottomPosition - tailShift, args.outerWidth, bg->c);
-	});
-
-	if (ExtrasSettings::getInstance().showBubbleOutline()) {
-		const auto dark = (bg->c.lightness() < 128);
-		const auto rect = QRectF(args.geometry).adjusted(0.5, 0.5, -0.5, -0.5);
-		const auto path = BubbleOutlinePath(rect, args.rounding, tail.size());
+	const auto bubbleGlass = ExtrasSettings::getInstance().showBubbleOutline();
+	if (bubbleGlass) {
+		const auto fullRect = QRectF(args.geometry);
+		const auto fillPath = BubbleOutlinePath(fullRect, args.rounding, tail.size());
+		auto glassFill = bg->c;
+		glassFill.setAlphaF(args.selected
+			? 0.82
+			: (args.outbg ? 0.56 : 0.48));
 		p.save();
 		p.setRenderHint(QPainter::Antialiasing);
+		p.setPen(Qt::NoPen);
+		p.setBrush(glassFill);
+		p.drawPath(fillPath);
 
-		// Subtle Apple-style neutral top sheen.
+		const auto dark = (bg->c.lightness() < 128);
+		const auto rect = fullRect.adjusted(0.5, 0.5, -0.5, -0.5);
+		const auto path = BubbleOutlinePath(rect, args.rounding, tail.size());
+
+		// Subtle Apple-style neutral top specular whisper (never clouds text).
 		auto sheen = QLinearGradient(rect.topLeft(), rect.bottomLeft());
 		if (dark) {
 			sheen.setColorAt(0.0, QColor(255, 255, 255, 18));
-			sheen.setColorAt(0.40, QColor(255, 255, 255, 0));
-			sheen.setColorAt(1.0, QColor(0, 0, 0, 12));
+			sheen.setColorAt(0.28, QColor(255, 255, 255, 0));
+			sheen.setColorAt(0.84, QColor(255, 255, 255, 0));
+			sheen.setColorAt(1.0, QColor(255, 255, 255, 8));
 		} else {
-			sheen.setColorAt(0.0, QColor(255, 255, 255, 48));
-			sheen.setColorAt(0.45, QColor(255, 255, 255, 0));
-			sheen.setColorAt(1.0, QColor(0, 0, 0, 6));
+			sheen.setColorAt(0.0, QColor(255, 255, 255, 44));
+			sheen.setColorAt(0.30, QColor(255, 255, 255, 0));
+			sheen.setColorAt(0.84, QColor(255, 255, 255, 0));
+			sheen.setColorAt(1.0, QColor(255, 255, 255, 16));
 		}
-		p.setPen(Qt::NoPen);
 		p.setBrush(sheen);
 		p.drawPath(path);
 
-		// Crisp 1px neutral/white Fresnel rim (no artificial purple/blue tint).
+		// iOS 27 subtle dark inner hairline for glass depth.
+		const auto innerRect = fullRect.adjusted(1.5, 1.5, -1.5, -1.5);
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(QColor(0, 0, 0, dark ? 40 : 20), 0.9));
+		p.drawPath(BubbleOutlinePath(innerRect, args.rounding, tail.size()));
+
+		// Crisp 1px 142-degree directional Fresnel specular rim.
 		auto rim = QLinearGradient(rect.topLeft(), rect.bottomRight());
 		if (dark) {
-			rim.setColorAt(0.0, QColor(255, 255, 255, 88));
-			rim.setColorAt(0.35, QColor(255, 255, 255, 28));
-			rim.setColorAt(0.70, QColor(255, 255, 255, 14));
-			rim.setColorAt(1.0, QColor(255, 255, 255, 42));
+			rim.setColorAt(0.0, QColor(255, 255, 255, 165));
+			rim.setColorAt(0.22, QColor(255, 255, 255, 45));
+			rim.setColorAt(0.50, QColor(255, 255, 255, 10));
+			rim.setColorAt(0.78, QColor(255, 255, 255, 36));
+			rim.setColorAt(1.0, QColor(255, 255, 255, 125));
 		} else {
-			rim.setColorAt(0.0, QColor(255, 255, 255, 185));
-			rim.setColorAt(0.40, QColor(0, 0, 0, 18));
-			rim.setColorAt(1.0, QColor(0, 0, 0, 26));
+			rim.setColorAt(0.0, QColor(255, 255, 255, 225));
+			rim.setColorAt(0.22, QColor(255, 255, 255, 78));
+			rim.setColorAt(0.50, QColor(255, 255, 255, 16));
+			rim.setColorAt(0.78, QColor(255, 255, 255, 58));
+			rim.setColorAt(1.0, QColor(255, 255, 255, 165));
 		}
-		p.setBrush(Qt::NoBrush);
 		p.setPen(QPen(QBrush(rim), 1.0));
 		p.drawPath(path);
 		p.restore();
+	} else {
+		PaintBubbleGeneric(args, [&](const QRect &rect) {
+			p.fillRect(rect, bg);
+		}, [&](int x, int y, int index, Corner size) {
+			auto &corners = (size == Corner::Large)
+				? st.msgBgCornersLarge
+				: st.msgBgCornersSmall;
+			p.drawPixmap(x, y, corners.p[index]);
+		}, [&](const QPoint &bottomPosition) {
+			// 尖角沿用气泡底色，不参与控件前景色适配。
+			tail.paint(p, bottomPosition - tailShift, args.outerWidth, bg->c);
+		});
 	}
 }
 

@@ -410,6 +410,7 @@ private:
 	base::unique_qptr<Ui::RpWidget> _chatFilters;
 	base::unique_qptr<Ui::AbstractButton> _planASettingsButton;
 	QPointer<Ui::RpWidget> _chatFiltersInner;
+	std::unique_ptr<ExtrasUi::FloatingSurfaceHost> _dialogsGlassHost;
 
 	base::unique_qptr<Ui::SlideWrap<Ui::RpWidget>> _topBarSuggestion;
 	base::unique_qptr<Ui::RpWidget> _topBarSuggestionPlaceholder;

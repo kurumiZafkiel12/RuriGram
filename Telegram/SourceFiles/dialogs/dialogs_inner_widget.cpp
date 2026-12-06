@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "extras/data/conversation_cache.h"
 
+#include "extras/features/sidebar_wallpaper.h"
 #include "extras/features/window_material/window_material.h"
 #include "dialogs/dialogs_three_state_icon.h"
 #include "dialogs/ui/chat_search_empty.h"
@@ -379,6 +380,12 @@ InnerWidget::InnerWidget(
 	ExtrasFeatures::WindowMaterial::changes(this) | rpl::on_next([=] {
 		_rowsScrollCache.clear();
 	}, lifetime());
+	ExtrasFeatures::SidebarWallpaper::changes() | rpl::on_next([=] {
+		_rowsScrollCache.clear();
+		setAttribute(Qt::WA_OpaquePaintEvent, !ExtrasFeatures::SidebarWallpaper::isActive());
+		update();
+	}, lifetime());
+	setAttribute(Qt::WA_OpaquePaintEvent, !ExtrasFeatures::SidebarWallpaper::isActive());
 	setAccessibleName(tr::lng_recent_chats(tr::now));
 
 	_communityViewable.setRepaint([=] { update(); });
@@ -1227,7 +1234,8 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 	const auto r = e->rect();
 	auto dialogsClip = r;
 	const auto ms = crl::now();
-	const auto windowMaterial = ExtrasFeatures::WindowMaterial::isActive(this);
+	const auto windowMaterial = ExtrasFeatures::WindowMaterial::isActive(this)
+		|| ExtrasFeatures::SidebarWallpaper::isActive();
 	const auto childListShown = _childListShown.current();
 	auto context = Ui::PaintContext{
 		.st = _st,
@@ -1299,6 +1307,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			: selected;
 		const auto cacheAllowed = _rowsScrollCache.scrolling()
 			&& !ExtrasFeatures::WindowMaterial::isActive(this)
+			&& !ExtrasFeatures::SidebarWallpaper::isActive()
 			&& (!videoUserpic || !context.narrow)
 			&& !active
 			&& !cacheSelected
@@ -2349,6 +2358,9 @@ void InnerWidget::paintPeerSearchResult(
 }
 
 QBrush InnerWidget::currentBg() const {
+	if (ExtrasFeatures::SidebarWallpaper::isActive()) {
+		return Qt::transparent;
+	}
 	return ExtrasFeatures::WindowMaterial::surfaceColor(this, anim::brush(
 		st::dialogsBg,
 		st::dialogsBgOver,
