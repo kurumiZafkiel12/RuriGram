@@ -598,23 +598,20 @@ Widget::Widget(
 			if (_showAnimation) {
 				return false;
 			}
-			if (ExtrasFeatures::SidebarWallpaper::paint(p, this->controller(), size(), area, false)) {
+			if (ExtrasFeatures::SidebarWallpaper::paint(p, this->controller(), size(), area, true)) {
 				return true;
 			}
 			p.fillRect(area, st::dialogsBg);
 			return true;
 		});
 	const auto syncSidebarWallpaper = [=] {
-		const auto active = ExtrasFeatures::SidebarWallpaper::isActive();
-		_scroll->setAttribute(Qt::WA_OpaquePaintEvent, !active);
-		if (const auto vp = _scroll->viewport()) {
-			vp->setAutoFillBackground(!active);
-			vp->setAttribute(Qt::WA_OpaquePaintEvent, !active);
-		}
 		if (_dialogsGlassHost) {
 			_dialogsGlassHost->invalidate();
 		}
 		update();
+		if (_inner) {
+			_inner->update();
+		}
 	};
 	ExtrasFeatures::SidebarWallpaper::changes() | rpl::on_next(
 		syncSidebarWallpaper,

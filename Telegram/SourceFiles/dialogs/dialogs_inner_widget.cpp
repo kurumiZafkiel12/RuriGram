@@ -382,10 +382,8 @@ InnerWidget::InnerWidget(
 	}, lifetime());
 	ExtrasFeatures::SidebarWallpaper::changes() | rpl::on_next([=] {
 		_rowsScrollCache.clear();
-		setAttribute(Qt::WA_OpaquePaintEvent, !ExtrasFeatures::SidebarWallpaper::isActive());
 		update();
 	}, lifetime());
-	setAttribute(Qt::WA_OpaquePaintEvent, !ExtrasFeatures::SidebarWallpaper::isActive());
 	setAccessibleName(tr::lng_recent_chats(tr::now));
 
 	_communityViewable.setRepaint([=] { update(); });
@@ -1232,6 +1230,21 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		Window::GifPauseReason::Any);
 	auto fullWidth = width();
 	const auto r = e->rect();
+	if (ExtrasFeatures::SidebarWallpaper::isActive()) {
+		// Paint the fixed sidebar wallpaper directly inside InnerWidget so Windows desktop NEVER bleeds through!
+		const auto host = parentWidget() ? parentWidget()->parentWidget() : nullptr;
+		const auto hostSize = host ? host->size() : size();
+		const auto offset = host ? mapTo(host, QPoint()) : QPoint();
+		p.save();
+		p.translate(-offset);
+		ExtrasFeatures::SidebarWallpaper::paint(
+			p,
+			_controller,
+			hostSize,
+			r.translated(offset),
+			true);
+		p.restore();
+	}
 	auto dialogsClip = r;
 	const auto ms = crl::now();
 	const auto windowMaterial = ExtrasFeatures::WindowMaterial::isActive(this)

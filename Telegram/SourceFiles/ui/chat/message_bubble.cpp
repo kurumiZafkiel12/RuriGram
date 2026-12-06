@@ -579,22 +579,22 @@ void PaintSolidBubble(QPainter &p, const SimpleBubble &args) {
 		p.setPen(QPen(QColor(0, 0, 0, dark ? 40 : 20), 0.9));
 		p.drawPath(BubbleOutlinePath(innerRect, args.rounding, tail.size()));
 
-		// Crisp 1px 142-degree directional Fresnel specular rim.
+		// Crisp 1.25px continuous Apple Liquid Glass Fresnel rim on message bubbles.
 		auto rim = QLinearGradient(rect.topLeft(), rect.bottomRight());
 		if (dark) {
-			rim.setColorAt(0.0, QColor(255, 255, 255, 165));
-			rim.setColorAt(0.22, QColor(255, 255, 255, 45));
-			rim.setColorAt(0.50, QColor(255, 255, 255, 10));
-			rim.setColorAt(0.78, QColor(255, 255, 255, 36));
-			rim.setColorAt(1.0, QColor(255, 255, 255, 125));
+			rim.setColorAt(0.0, QColor(255, 255, 255, 215));
+			rim.setColorAt(0.24, QColor(255, 255, 255, 115));
+			rim.setColorAt(0.50, QColor(255, 255, 255, 76));
+			rim.setColorAt(0.76, QColor(255, 255, 255, 110));
+			rim.setColorAt(1.0, QColor(255, 255, 255, 185));
 		} else {
-			rim.setColorAt(0.0, QColor(255, 255, 255, 225));
-			rim.setColorAt(0.22, QColor(255, 255, 255, 78));
-			rim.setColorAt(0.50, QColor(255, 255, 255, 16));
-			rim.setColorAt(0.78, QColor(255, 255, 255, 58));
-			rim.setColorAt(1.0, QColor(255, 255, 255, 165));
+			rim.setColorAt(0.0, QColor(255, 255, 255, 240));
+			rim.setColorAt(0.24, QColor(255, 255, 255, 145));
+			rim.setColorAt(0.50, QColor(255, 255, 255, 95));
+			rim.setColorAt(0.76, QColor(255, 255, 255, 135));
+			rim.setColorAt(1.0, QColor(255, 255, 255, 210));
 		}
-		p.setPen(QPen(QBrush(rim), 1.0));
+		p.setPen(QPen(QBrush(rim), 1.25));
 		p.drawPath(path);
 		p.restore();
 	} else {

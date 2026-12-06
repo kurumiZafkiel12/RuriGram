@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.9
+
+- **Fixed Sidebar Desktop Bleed-Through Bug**:
+  - Painted the fixed sidebar wallpaper directly inside `Dialogs::InnerWidget::paintEvent` (keeping `WA_OpaquePaintEvent = true` on `_scroll` and `_inner`) so Windows desktop / background windows can never bleed through the chat list.
+  - Applied consistent readability scrim to `_dialogsGlassHost` so the Plan A bottom floating Liquid Glass Tab Island and circular Settings orb stay balanced over bright wallpapers.
+- **Interactive Sidebar Wallpaper Crop & Zoom Selector**:
+  - Added **「RuriGram 设置 → 界面定制 → 调整侧栏壁纸显示范围」** (also opens automatically after picking a custom image): drag with mouse inside the live sidebar preview frame to position the exact crop region, adjust zoom (`100%–250%`), or reset to center.
+
 ## 0.0.8
 
 - **Shared / Custom Sidebar Wallpaper & Crash-Free Bottom Dock Glass**:

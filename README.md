@@ -37,12 +37,12 @@ scripts for compiling dependencies and verifying changes.
 
 ## 📦 Download
 
-[**RuriGram 0.0.8**](https://github.com/kurumiZafkiel12/RuriGram/releases/tag/v0.0.8) is available for Windows x64.
+[**RuriGram 0.0.9**](https://github.com/kurumiZafkiel12/RuriGram/releases/tag/v0.0.9) is available for Windows x64.
 
 | Edition | Download | How to run |
 |---|---|---|
-| Installer | [Download EXE](https://github.com/kurumiZafkiel12/RuriGram/releases/download/v0.0.8/RuriGram-v0.0.8-win-x64-setup.exe) | Run the installer. No administrator rights are required. |
-| Portable | [Download ZIP](https://github.com/kurumiZafkiel12/RuriGram/releases/download/v0.0.8/RuriGram-v0.0.8-win-x64.zip) | Extract the entire archive and run `RuriGram.exe`. |
+| Installer | [Download EXE](https://github.com/kurumiZafkiel12/RuriGram/releases/download/v0.0.9/RuriGram-v0.0.9-win-x64-setup.exe) | Run the installer. No administrator rights are required. |
+| Portable | [Download ZIP](https://github.com/kurumiZafkiel12/RuriGram/releases/download/v0.0.9/RuriGram-v0.0.9-win-x64.zip) | Extract the entire archive and run `RuriGram.exe`. |
 
 The installer is unsigned. Download new versions from GitHub Releases.
 

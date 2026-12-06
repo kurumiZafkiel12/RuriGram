@@ -331,31 +331,31 @@ void FloatingSurface::draw(QPainter *p) {
 				painter.setBrush(sheen);
 				painter.drawRoundedRect(fullRect, baseRadius, baseRadius);
 
-				// 2. iOS 27 subtle dark inner hairline just inside the rim for physical glass thickness.
-				const auto darkRimRect = fullRect.adjusted(1.25, 1.25, -1.25, -1.25);
-				const auto darkRimRadius = std::max(0., baseRadius - 1.25);
+				// 2. iOS 27 crisp dark inner depth ring just inside the bevel.
+				const auto darkRimRect = fullRect.adjusted(2.0, 2.0, -2.0, -2.0);
+				const auto darkRimRadius = std::max(0., baseRadius - 2.0);
 				painter.setBrush(Qt::NoBrush);
-				painter.setPen(QPen(QColor(0, 0, 0, dark ? 44 : 22), 0.9));
+				painter.setPen(QPen(QColor(0, 0, 0, dark ? 72 : 34), 1.0));
 				painter.drawRoundedRect(darkRimRect, darkRimRadius, darkRimRadius);
 
-				// 3. Razor-sharp HiDPI 1.0px 142-degree directional Fresnel specular rim.
-				const auto rimWidth = qreal(1.0);
+				// 3. Continuous Apple Liquid Glass 1.5px Fresnel rim (clearly visible all around, peaking brightly at top-left & bottom-right).
+				const auto rimWidth = qreal(1.5);
 				const auto half = rimWidth / 2.;
 				const auto rimRect = fullRect.adjusted(half, half, -half, -half);
 				const auto rimRadius = std::max(0., baseRadius - half);
 				auto rimGrad = QLinearGradient(rimRect.topLeft(), rimRect.bottomRight());
 				if (dark) {
-					rimGrad.setColorAt(0.0, QColor(255, 255, 255, 175));
-					rimGrad.setColorAt(0.20, QColor(255, 255, 255, 48));
-					rimGrad.setColorAt(0.48, QColor(255, 255, 255, 8));
-					rimGrad.setColorAt(0.78, QColor(255, 255, 255, 34));
-					rimGrad.setColorAt(1.0, QColor(255, 255, 255, 130));
+					rimGrad.setColorAt(0.0, QColor(255, 255, 255, 235));
+					rimGrad.setColorAt(0.24, QColor(255, 255, 255, 130));
+					rimGrad.setColorAt(0.50, QColor(255, 255, 255, 88));
+					rimGrad.setColorAt(0.76, QColor(255, 255, 255, 125));
+					rimGrad.setColorAt(1.0, QColor(255, 255, 255, 205));
 				} else {
-					rimGrad.setColorAt(0.0, QColor(255, 255, 255, 230));
-					rimGrad.setColorAt(0.20, QColor(255, 255, 255, 82));
-					rimGrad.setColorAt(0.48, QColor(255, 255, 255, 16));
-					rimGrad.setColorAt(0.78, QColor(255, 255, 255, 58));
-					rimGrad.setColorAt(1.0, QColor(255, 255, 255, 175));
+					rimGrad.setColorAt(0.0, QColor(255, 255, 255, 250));
+					rimGrad.setColorAt(0.24, QColor(255, 255, 255, 165));
+					rimGrad.setColorAt(0.50, QColor(255, 255, 255, 115));
+					rimGrad.setColorAt(0.76, QColor(255, 255, 255, 155));
+					rimGrad.setColorAt(1.0, QColor(255, 255, 255, 225));
 				}
 				painter.setPen(QPen(QBrush(rimGrad), rimWidth));
 				painter.drawRoundedRect(rimRect, rimRadius, rimRadius);

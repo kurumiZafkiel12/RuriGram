@@ -31,11 +31,16 @@
 #include "styles/style_window.h"
 #include "ui/painter.h"
 #include "ui/boxes/single_choice_box.h"
+#include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/labels.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_session_controller.h"
+
+#include <QtGui/QMouseEvent>
+#include <QtGui/QPainterPath>
+#include <cmath>
 
 namespace Settings {
 
@@ -43,6 +48,117 @@ using namespace Builder;
 using namespace ExtrasBuilder;
 
 namespace {
+
+void showSidebarCropBox(
+		not_null<Ui::GenericBox*> box,
+		not_null<Window::SessionController*> controller) {
+	namespace SW = ExtrasFeatures::SidebarWallpaper;
+	box->setTitle(rpl::single(u"调整侧栏壁纸显示范围"_q));
+
+	struct CropState {
+		qreal fx = SW::focusX();
+		qreal fy = SW::focusY();
+		qreal zoom = SW::zoom();
+		bool dragging = false;
+		QPoint lastPos;
+	};
+	const auto st = box->lifetime().make_state<CropState>();
+
+	box->addRow(object_ptr<Ui::FlatLabel>(
+		box,
+		rpl::single(u"在下方预览框内按住鼠标拖动即可调整壁纸构图，配合下方滑块可放大细节。"_q),
+		st::boxLabel));
+
+	const auto preview = box->addRow(
+		object_ptr<Ui::FixedHeightWidget>(box, 300),
+		QMargins(st::boxRowPadding.left(), 10, st::boxRowPadding.right(), 10));
+	preview->setCursor(style::cur_pointer);
+
+	preview->paintRequest() | rpl::on_next([=] {
+		auto p = Painter(preview);
+		const auto r = preview->rect();
+		const auto frameW = std::min(180, r.width() - 24);
+		const auto frameH = r.height() - 12;
+		const auto frame = QRect(
+			(r.width() - frameW) / 2,
+			(r.height() - frameH) / 2,
+			frameW,
+			frameH);
+		p.setRenderHint(QPainter::Antialiasing);
+		QPainterPath clip;
+		clip.addRoundedRect(QRectF(frame), 16., 16.);
+		p.setClipPath(clip);
+		p.translate(frame.topLeft());
+
+		const auto &swState = SW::state();
+		if (swState.mode == SW::Mode::CustomImage && !swState.customImage.isNull()) {
+			SW::paintImageWithCrop(p, swState.customImage, frame.size(), st->fx, st->fy, st->zoom);
+		} else {
+			const auto theme = controller->currentChatTheme();
+			const auto &bgImg = theme->background().prepared;
+			if (!bgImg.isNull()) {
+				SW::paintImageWithCrop(p, bgImg, frame.size(), st->fx, st->fy, st->zoom);
+			} else {
+				Window::SectionWidget::PaintBackground(
+					p, theme, frame.size(), QRect(QPoint(), frame.size()), false);
+			}
+		}
+		p.translate(-frame.topLeft());
+		p.setClipping(false);
+		p.setPen(QPen(st::windowActiveTextFg->c, 2.0));
+		p.setBrush(Qt::NoBrush);
+		p.drawRoundedRect(QRectF(frame).adjusted(1., 1., -1., -1.), 16., 16.);
+	}, preview->lifetime());
+
+	preview->events() | rpl::on_next([=](not_null<QEvent*> e) {
+		if (e->type() == QEvent::MouseButtonPress) {
+			const auto me = static_cast<QMouseEvent*>(e.get());
+			st->dragging = true;
+			st->lastPos = me->pos();
+		} else if (e->type() == QEvent::MouseMove && st->dragging) {
+			const auto me = static_cast<QMouseEvent*>(e.get());
+			const auto delta = me->pos() - st->lastPos;
+			st->lastPos = me->pos();
+			st->fx = std::clamp(st->fx - delta.x() / 220.0, 0.0, 1.0);
+			st->fy = std::clamp(st->fy - delta.y() / 260.0, 0.0, 1.0);
+			preview->update();
+		} else if (e->type() == QEvent::MouseButtonRelease) {
+			st->dragging = false;
+		}
+	}, preview->lifetime());
+
+	const auto zoomLabel = box->addRow(object_ptr<Ui::FlatLabel>(
+		box,
+		rpl::single(u"缩放比例：%1%"_q.arg(int(st->zoom * 100))),
+		st::boxLabel));
+	const auto slider = box->addRow(
+		object_ptr<Ui::MediaSlider>(box, st::defaultContinuousSlider),
+		QMargins(st::boxRowPadding.left(), 4, st::boxRowPadding.right(), 10));
+	slider->resize(slider->width(), st::defaultContinuousSlider.seekSize.height());
+	slider->setPseudoDiscrete(
+		16,
+		[](int i) { return 100 + i * 10; },
+		int(std::round(st->zoom * 100)),
+		[=](int val) {
+			st->zoom = val / 100.0;
+			zoomLabel->setText(u"缩放比例：%1%"_q.arg(val));
+			preview->update();
+		});
+
+	box->addButton(tr::lng_settings_save(), [=] {
+		SW::setCrop(st->fx, st->fy, st->zoom);
+		box->closeBox();
+	});
+	box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+	box->addLeftButton(rpl::single(u"重置居中"_q), [=] {
+		st->fx = 0.5;
+		st->fy = 0.5;
+		st->zoom = 1.0;
+		zoomLabel->setText(u"缩放比例：100%"_q);
+		slider->setValue(0.0);
+		preview->update();
+	});
+}
 
 void editAppNameBox(not_null<Ui::GenericBox*> box) {
 	box->setObjectName(u"customAppNameBox"_q);
@@ -585,9 +701,10 @@ const auto kMeta = BuildHelper({
 								u"选择侧栏背景图片"_q,
 								filters,
 								[=](const FileDialog::OpenResult &result) {
-									if (!result.paths.isEmpty()) {
-										ExtrasFeatures::SidebarWallpaper::setCustomImage(
-											result.paths.front());
+									if (!result.paths.isEmpty()
+										&& ExtrasFeatures::SidebarWallpaper::setCustomImage(
+											result.paths.front())) {
+										controller->show(Box(showSidebarCropBox, controller));
 									}
 								});
 						} else if (value == int(Mode::SharedWithChat)) {
@@ -597,6 +714,14 @@ const auto kMeta = BuildHelper({
 						}
 					},
 				}));
+		},
+	});
+	builder.addButton({
+		.id = u"extras/appearance/sidebarWallpaperCrop"_q,
+		.title = rpl::single(u"调整侧栏壁纸显示范围"_q),
+		.icon = { &st::menuIconEdit },
+		.onClick = [controller = builder.controller()] {
+			controller->show(Box(showSidebarCropBox, controller));
 		},
 	});
 	buildWindowMaterial(builder);

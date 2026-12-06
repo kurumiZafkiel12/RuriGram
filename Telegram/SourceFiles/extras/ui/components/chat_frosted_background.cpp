@@ -218,8 +218,8 @@ void ChatFrostedBackground::paint(QPainter &p, QRect area, QColor tint) {
 		const auto rad = (area.height() <= 72)
 			? std::min(hx, hy)
 			: std::min(std::min(hx, hy), 24.0f / kDownsample);
-		const auto bevel = std::clamp(std::min(hx, hy) * 0.44f, 4.0f, 13.0f);
-		const auto maxBend = 18.0f;
+		const auto bevel = std::clamp(std::min(hx, hy) * 0.48f, 5.0f, 16.0f);
+		const auto maxBend = 26.0f;
 
 		const auto hasBlur = !i->blurred.isNull()
 			&& i->blurred.size() == i->sample.size();
