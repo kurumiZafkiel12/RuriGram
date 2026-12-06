@@ -50,6 +50,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/ui_utility.h"
 #include "window/window_adaptive.h"
 #include "window/window_columns.h"
+#include "window/section_widget.h"
 #include "window/window_session_controller.h"
 #include "window/window_peer_menu.h"
 #include "calls/calls_instance.h"
@@ -468,7 +469,25 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 		_selectedShown.value(showSelectedActions() ? 1. : 0.));
 	const auto slidingTop = selectedButtonsTop;
 
-	p.fillRect(rect(), ExtrasFeatures::WindowMaterial::surfaceColor(this, st::topBarBg->c));
+	const auto topBg = ExtrasFeatures::WindowMaterial::surfaceColor(this, st::topBarBg->c);
+	if (_controller && _controller->currentChatTheme()) {
+		const auto hostH = window() ? window()->height() : height();
+		Window::SectionWidget::PaintBackground(
+			p,
+			_controller->currentChatTheme(),
+			QSize(width(), std::max(height(), hostH)),
+			rect(),
+			_controller->isGifPausedAtLeastFor(Window::GifPauseReason::Any));
+		auto glassVeil = topBg;
+		glassVeil.setAlphaF(0.46);
+		p.fillRect(rect(), glassVeil);
+		const auto dark = (topBg.lightness() < 128);
+		p.fillRect(
+			QRect(0, height() - 1, width(), 1),
+			dark ? QColor(255, 255, 255, 76) : QColor(0, 0, 0, 26));
+	} else {
+		p.fillRect(rect(), topBg);
+	}
 	if (slidingTop < 0) {
 		p.translate(0, slidingTop + st::topBarHeight);
 		paintTopBar(p);

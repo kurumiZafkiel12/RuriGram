@@ -1230,8 +1230,11 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		Window::GifPauseReason::Any);
 	auto fullWidth = width();
 	const auto r = e->rect();
-	if (ExtrasFeatures::SidebarWallpaper::isActive()) {
-		// Paint the fixed sidebar wallpaper directly inside InnerWidget so Windows desktop NEVER bleeds through!
+	const auto sidebarBgActive = !_savedSublists
+		&& !_openedForum
+		&& ExtrasFeatures::SidebarWallpaper::isActive();
+	if (sidebarBgActive) {
+		// Paint the fixed sidebar wallpaper directly inside InnerWidget (main list only, never popups!).
 		const auto host = parentWidget() ? parentWidget()->parentWidget() : nullptr;
 		const auto hostSize = host ? host->size() : size();
 		const auto offset = host ? mapTo(host, QPoint()) : QPoint();
@@ -1248,7 +1251,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 	auto dialogsClip = r;
 	const auto ms = crl::now();
 	const auto windowMaterial = ExtrasFeatures::WindowMaterial::isActive(this)
-		|| ExtrasFeatures::SidebarWallpaper::isActive();
+		|| sidebarBgActive;
 	const auto childListShown = _childListShown.current();
 	auto context = Ui::PaintContext{
 		.st = _st,
@@ -2371,7 +2374,9 @@ void InnerWidget::paintPeerSearchResult(
 }
 
 QBrush InnerWidget::currentBg() const {
-	if (ExtrasFeatures::SidebarWallpaper::isActive()) {
+	if (!_savedSublists
+		&& !_openedForum
+		&& ExtrasFeatures::SidebarWallpaper::isActive()) {
 		return Qt::transparent;
 	}
 	return ExtrasFeatures::WindowMaterial::surfaceColor(this, anim::brush(

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0
+
+- **Eliminated Opaque Black Surfaces Across Search, Chat Header, and Popups**:
+  - Upgraded `Dialogs::Suggestions` (search view) to paint the shared/custom `SidebarWallpaper` seamlessly instead of a solid black overlay.
+  - Upgraded `HistoryView::TopBarWidget` (chat top bar) to paint the continuous chat wallpaper with a translucent Liquid Glass veil (`46%`) and crisp `1px` Fresnel bottom highlight instead of an opaque dark bar.
+  - Scoped `SidebarWallpaper` inside `Dialogs::InnerWidget` strictly to the main sidebar (`!_savedSublists && !_openedForum`), fixing the half-wallpaper / half-black split inside Saved Messages sublist popups.
+
 ## 0.0.9
 
 - **Fixed Sidebar Desktop Bleed-Through Bug**:

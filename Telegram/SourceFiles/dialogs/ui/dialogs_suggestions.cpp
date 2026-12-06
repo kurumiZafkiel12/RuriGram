@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/ui/dialogs_suggestions.h"
 
+#include "extras/features/sidebar_wallpaper.h"
 #include "extras/features/window_material/window_material.h"
 #include "api/api_chat_participants.h"
 #include "api/api_peer_search.h"
@@ -3196,11 +3197,26 @@ std::vector<Suggestions::Key> Suggestions::TabKeysFor(
 
 void Suggestions::paintEvent(QPaintEvent *e) {
 	const auto opacity = shownOpacity();
-	auto color = ExtrasFeatures::WindowMaterial::surfaceColor(this, st::windowBg->c);
-	color.setAlphaF(color.alphaF() * opacity);
-
-	auto p = QPainter(this);
-	p.fillRect(e->rect(), color);
+	auto p = Painter(this);
+	if (ExtrasFeatures::SidebarWallpaper::isActive() && opacity > 0.) {
+		p.save();
+		p.setOpacity(opacity);
+		const auto host = parentWidget();
+		const auto hostSize = host ? host->size() : size();
+		const auto offset = host ? pos() : QPoint();
+		p.translate(-offset);
+		ExtrasFeatures::SidebarWallpaper::paint(
+			p,
+			_controller,
+			hostSize,
+			e->rect().translated(offset),
+			true);
+		p.restore();
+	} else {
+		auto color = ExtrasFeatures::WindowMaterial::surfaceColor(this, st::windowBg->c);
+		color.setAlphaF(color.alphaF() * opacity);
+		p.fillRect(e->rect(), color);
+	}
 	if (!_cache.isNull()) {
 		const auto slide = st::topPeers.height + st::searchedBarHeight;
 		p.setOpacity(opacity);
