@@ -82,7 +82,7 @@ template <typename Widget>
 inline void ApplyChatBarSurface(SlideWrap<Widget> &wrap) {
 	wrap.ease = anim::easeOutCubic;
 	wrap.setDuration(220);
-	ApplyChatControlSurface(wrap.entity(), st::windowCardRadius, true, nullptr, [&wrap] {
+	ApplyChatControlSurface(wrap.entity(), 24, true, nullptr, [&wrap] {
 		const auto fullHeight = wrap.entity()->height();
 		return fullHeight ? qreal(wrap.height()) / fullHeight : 0.;
 	});

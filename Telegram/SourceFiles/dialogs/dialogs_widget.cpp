@@ -19,7 +19,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "extras/features/window_material/window_material.h"
 #include "extras/ui/boxes/update_box.h"
+#include "extras/ui/components/floating_surface.h"
+#include "extras/ui/components/floating_surface_host.h"
 #include "extras/ui/controls/download_header_button.h"
+#include "styles/style_menu_icons.h"
 #include "base/call_delayed.h"
 #include "base/qt/qt_key_modifiers.h"
 #include "base/options.h"
@@ -585,13 +588,47 @@ Widget::Widget(
 	_scroll->scrolls(
 	) | rpl::on_next([=] {
 		listScrollUpdated();
+		if (_dialogsGlassHost) {
+			_dialogsGlassHost->invalidate();
+		}
 	}, lifetime());
+
+	_dialogsGlassHost = std::make_unique<ExtrasUi::FloatingSurfaceHost>(
+		this,
+		[=](Painter &p, QRect area) {
+			if (_capturingDialogsBackdrop
+				|| !_scroll
+				|| _scroll->isHidden()
+				|| _showAnimation) {
+				return false;
+			}
+			const auto clip = area.intersected(_scroll->geometry());
+			p.fillRect(area, st::dialogsBg);
+			if (clip.isEmpty()) {
+				return true;
+			}
+			_capturingDialogsBackdrop = true;
+			const auto guard = gsl::finally([&] {
+				_capturingDialogsBackdrop = false;
+			});
+			_scroll->render(
+				&p,
+				clip.topLeft(),
+				QRegion(clip.translated(-_scroll->pos())),
+				QWidget::DrawChildren);
+			return true;
+		});
 
 	session().data().chatsListChanges(
 	) | rpl::filter([=](Data::Folder *folder) {
 		return (folder == _inner->shownFolder());
 	}) | rpl::on_next([=] {
-		Ui::PostponeCall(this, [=] { listScrollUpdated(); });
+		Ui::PostponeCall(this, [=] {
+			listScrollUpdated();
+			if (_dialogsGlassHost) {
+				_dialogsGlassHost->invalidate();
+			}
+		});
 	}, lifetime());
 
 	setAttribute(Qt::WA_InputMethodEnabled);
@@ -2240,19 +2277,66 @@ void Widget::toggleFiltersMenu(bool enabled) {
 			true,
 			true);
 		raw->setObjectName(u"chatFolders"_q);
-		raw->setVisible(_searchState.query.isEmpty()
+		const auto dockVisible = _searchState.query.isEmpty()
 			&& !_openedForum
 			&& !_searchState.community
-			&& !searchInPeer());
-		raw->stackUnder(_scroll);
+			&& !searchInPeer();
+		raw->setVisible(dockVisible);
+		raw->raise();
+		ExtrasUi::FloatingSurface::attach(raw, {
+			.radius = 999,
+			.background = ExtrasUi::chatSurfaceBackground,
+			.border = ExtrasUi::chatSurfaceBorder,
+			.borderWidth = st::lineWidth,
+			.maskInput = true,
+		});
+
+		_planASettingsButton = base::make_unique_q<Ui::AbstractButton>(this);
+		const auto settingsBtn = _planASettingsButton.get();
+		settingsBtn->setObjectName(u"planASettingsOrb"_q);
+		settingsBtn->setAccessibleName(tr::lng_menu_settings(tr::now));
+		settingsBtn->setClickedCallback([=] {
+			controller()->showSettings();
+		});
+		settingsBtn->paintRequest() | rpl::on_next([=] {
+			auto p = QPainter(settingsBtn);
+			const auto &icon = st::menuIconSettings;
+			const auto x = (settingsBtn->width() - icon.width()) / 2;
+			const auto y = (settingsBtn->height() - icon.height()) / 2;
+			icon.paint(p, x, y, settingsBtn->width());
+		}, settingsBtn->lifetime());
+		settingsBtn->setVisible(dockVisible);
+		settingsBtn->raise();
+		ExtrasUi::FloatingSurface::attach(settingsBtn, {
+			.radius = 999,
+			.background = ExtrasUi::chatSurfaceBackground,
+			.border = ExtrasUi::chatSurfaceBorder,
+			.borderWidth = st::lineWidth,
+			.maskInput = true,
+		});
+
+		raw->shownValue() | rpl::on_next([=](bool shown) {
+			settingsBtn->setVisible(shown);
+		}, settingsBtn->lifetime());
+
+		raw->widthValue() | rpl::on_next([=](int w) {
+			if (w > 0) {
+				inner->resizeToWidth(w);
+				inner->move(0, std::max(0, (raw->height() - inner->height()) / 2));
+			}
+		}, raw->lifetime());
+
 		raw->resizeToWidth(width());
 		inner->sizeValue() | rpl::on_next([=, this](const QSize &s) {
-			raw->resize(s);
+			const auto h = std::max(44, s.height());
+			raw->resize(raw->width(), h);
+			inner->move(0, std::max(0, (h - s.height()) / 2));
 			updateControlsGeometry();
 		}, _chatFilters->lifetime());
 		updateControlsGeometry();
 	} else {
 		_chatFilters = nullptr;
+		_planASettingsButton = nullptr;
 		updateControlsGeometry();
 	}
 }
@@ -5324,17 +5408,8 @@ void Widget::updateControlsGeometry() {
 		}
 		const auto chatFiltersTop = forumReportTop
 			+ (_forumReportBar ? _forumReportBar->bar().height() : 0);
-		if (_chatFilters) {
-			_chatFilters->move(0, chatFiltersTop);
-		}
-		const auto scrollTop = chatFiltersTop
-			+ ((_chatFilters
-				&& _searchState.query.isEmpty()
-				&& !_openedForum
-				&& !_searchState.community
-				&& !searchInPeer())
-				? (_chatFilters->height() * (1. - narrowRatio))
-				: 0);
+		// Plan A: chat list flows seamlessly to top & behind bottom floating Liquid Glass dock.
+		const auto scrollTop = chatFiltersTop;
 		const auto tabsSkip = (_suggestions && _suggestions->tabsOnly())
 			? _suggestions->tabsHeight()
 			: 0;
@@ -5348,6 +5423,28 @@ void Widget::updateControlsGeometry() {
 			scrollTop + tabsSkip,
 			scrollWidth,
 			scrollHeight);
+		if (_chatFilters) {
+			const auto dockMargin = 12;
+			const auto dockGap = 8;
+			const auto dockHeight = std::max(44, _chatFilters->height());
+			const auto orbSize = _planASettingsButton ? dockHeight : 0;
+			const auto showDock = _chatFilters->isVisible() && (narrowRatio < 0.5);
+			const auto islandWidth = std::max(
+				80,
+				barw - dockMargin * 2 - (orbSize ? (orbSize + dockGap) : 0));
+			const auto dockY = height() - bottomSkip - dockMargin - dockHeight;
+			_chatFilters->setGeometry(dockMargin, dockY, islandWidth, dockHeight);
+			_chatFilters->raise();
+			if (_planASettingsButton) {
+				_planASettingsButton->setGeometry(
+					dockMargin + islandWidth + dockGap,
+					dockY,
+					orbSize,
+					orbSize);
+				_planASettingsButton->setVisible(showDock);
+				_planASettingsButton->raise();
+			}
+		}
 		if (_musicPlayer) {
 			// 底部连接提示可横向展开，音乐入口始终避开整条状态区。
 			const auto reserved = std::max(

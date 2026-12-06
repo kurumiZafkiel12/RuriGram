@@ -2201,8 +2201,8 @@ void SessionController::updateFiltersLayout() {
 		toggleFiltersMenu(false);
 		return;
 	}
-	const auto horizontal = Core::App().settings().chatFiltersHorizontal()
-		|| !enoughSpaceForFilters();
+	// RuriGram Plan A: always use the floating bottom Liquid Glass folder island instead of the cramped far-left bar.
+	const auto horizontal = true;
 	main->toggleFiltersMenu(horizontal);
 	toggleFiltersMenu(!horizontal);
 }

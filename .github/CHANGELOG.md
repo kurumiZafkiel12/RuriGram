@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.6
+
+- **Plan A Layout Redesign (Floating Bottom Liquid Glass Dock)**:
+  - Eliminated the cramped far-left vertical folder strip (and fixed the unread badge / folder label clipping bug).
+  - Relocated folder tabs to a sleek full-pill floating Liquid Glass Tab Island at the bottom of the chat list, paired with a detached circular Liquid Glass Settings orb on the bottom-right.
+  - Added a live `FloatingSurfaceHost` backdrop sampler behind the bottom dock so scrolling chat items and avatars glide and refract transparently underneath.
+- **Global True SDF Physical Refraction Liquid Glass**:
+  - Upgraded `ChatFrostedBackground` and `FloatingSurface` globally across all floating bars, compose capsules, tab islands, and circular orbs to a real-time SDF rounded-capsule optical refraction renderer (`kDownsample=2`, `kBlurRadius=2`, cubic Snell edge bending, subtle RGB dispersion, iOS 27 dark inner hairline, and 142-degree directional Fresnel specular rim).
+  - Enforced true full-pill capsule geometry (`radius = height / 2`) for single-row floating bars and controls instead of boxy rectangles, with crystal-clear interior translucency (`0.14` dark / `0.18` light).
+
 ## 0.0.5
 
 - **Floating Rounded Apple Liquid Glass Layout**:

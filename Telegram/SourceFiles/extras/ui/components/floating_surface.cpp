@@ -39,9 +39,12 @@ constexpr auto kHoverOpacity = 0.08;
 
 [[nodiscard]] qreal shapeRadius(const FloatingSurfaceShape &shape) {
 	const auto &rect = shape.rect;
-	return std::min(
-		qreal(shape.radius),
-		std::min(rect.width(), rect.height()) / 2.);
+	const auto halfMin = std::min(rect.width(), rect.height()) / 2.;
+	// Single-row bars/pills (height <= 72) become true sleek Apple capsules instead of boxy rectangles.
+	if (shape.radius >= 12 && rect.height() <= 72) {
+		return halfMin;
+	}
+	return std::min(qreal(shape.radius), halfMin);
 }
 
 } // namespace
@@ -298,7 +301,8 @@ void FloatingSurface::draw(QPainter *p) {
 		painter.drawPixmap(offset, source);
 		painter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
 		painter.drawPixmap(0, 0, _mask);
-		// Apple-native Liquid Glass optical finish: clean neutral specular sheen + crisp 1px white Fresnel rim.
+		// True Apple Liquid Glass crystal finish: zero milky washout, iOS 27 dark inner hairline,
+		// and 142-degree directional Fresnel specular rim.
 		{
 			const auto dark = Ui::IsDarkPalette(*style::main_palette::get());
 			painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
@@ -310,49 +314,51 @@ void FloatingSurface::draw(QPainter *p) {
 				}
 				const auto baseRadius = shapeRadius(shape);
 
-				// 1. Subtle neutral top specular sheen (no artificial color tint).
+				// 1. Ultra-restrained top specular edge whisper (fades to 0 by 24% height, never clouds the center).
 				auto sheen = QLinearGradient(fullRect.topLeft(), fullRect.bottomLeft());
 				if (dark) {
-					sheen.setColorAt(0.0, QColor(255, 255, 255, 20));
-					sheen.setColorAt(0.35, QColor(255, 255, 255, 4));
-					sheen.setColorAt(1.0, QColor(0, 0, 0, 14));
+					sheen.setColorAt(0.0, QColor(255, 255, 255, 16));
+					sheen.setColorAt(0.24, QColor(255, 255, 255, 0));
+					sheen.setColorAt(0.84, QColor(255, 255, 255, 0));
+					sheen.setColorAt(1.0, QColor(255, 255, 255, 8));
 				} else {
-					sheen.setColorAt(0.0, QColor(255, 255, 255, 58));
-					sheen.setColorAt(0.40, QColor(255, 255, 255, 10));
-					sheen.setColorAt(1.0, QColor(0, 0, 0, 8));
+					sheen.setColorAt(0.0, QColor(255, 255, 255, 38));
+					sheen.setColorAt(0.24, QColor(255, 255, 255, 0));
+					sheen.setColorAt(0.84, QColor(255, 255, 255, 0));
+					sheen.setColorAt(1.0, QColor(255, 255, 255, 16));
 				}
 				painter.setPen(Qt::NoPen);
 				painter.setBrush(sheen);
 				painter.drawRoundedRect(fullRect, baseRadius, baseRadius);
 
-				// 2. Crisp 1px pure-white directional Fresnel rim (top-left bright -> smooth transition -> soft bottom-right catchlight).
-				const auto rimWidth = qreal(1.0);
+				// 2. iOS 27 subtle dark inner hairline just inside the rim for physical glass thickness.
+				const auto darkRimRect = fullRect.adjusted(1.5, 1.5, -1.5, -1.5);
+				const auto darkRimRadius = std::max(0., baseRadius - 1.5);
+				painter.setBrush(Qt::NoBrush);
+				painter.setPen(QPen(QColor(0, 0, 0, dark ? 52 : 24), 1.0));
+				painter.drawRoundedRect(darkRimRect, darkRimRadius, darkRimRadius);
+
+				// 3. Directional 142-degree Fresnel specular rim (bright top-left & bottom-right, nearly transparent sides).
+				const auto rimWidth = qreal(1.25);
 				const auto half = rimWidth / 2.;
 				const auto rimRect = fullRect.adjusted(half, half, -half, -half);
 				const auto rimRadius = std::max(0., baseRadius - half);
-				if (!dark) {
-					// Hairline neutral hairline shadow on light surfaces for crisp edge separation.
-					painter.setBrush(Qt::NoBrush);
-					painter.setPen(QPen(QColor(0, 0, 0, 20), 1.0));
-					painter.drawRoundedRect(rimRect, rimRadius, rimRadius);
-				}
 				auto rimGrad = QLinearGradient(rimRect.topLeft(), rimRect.bottomRight());
 				if (dark) {
-					rimGrad.setColorAt(0.0, QColor(255, 255, 255, 130));
-					rimGrad.setColorAt(0.28, QColor(255, 255, 255, 42));
-					rimGrad.setColorAt(0.65, QColor(255, 255, 255, 18));
-					rimGrad.setColorAt(1.0, QColor(255, 255, 255, 62));
+					rimGrad.setColorAt(0.0, QColor(255, 255, 255, 195));
+					rimGrad.setColorAt(0.22, QColor(255, 255, 255, 55));
+					rimGrad.setColorAt(0.48, QColor(255, 255, 255, 10));
+					rimGrad.setColorAt(0.76, QColor(255, 255, 255, 38));
+					rimGrad.setColorAt(1.0, QColor(255, 255, 255, 145));
 				} else {
-					rimGrad.setColorAt(0.0, QColor(255, 255, 255, 225));
-					rimGrad.setColorAt(0.32, QColor(255, 255, 255, 85));
-					rimGrad.setColorAt(0.68, QColor(255, 255, 255, 40));
-					rimGrad.setColorAt(1.0, QColor(255, 255, 255, 150));
+					rimGrad.setColorAt(0.0, QColor(255, 255, 255, 240));
+					rimGrad.setColorAt(0.22, QColor(255, 255, 255, 90));
+					rimGrad.setColorAt(0.48, QColor(255, 255, 255, 18));
+					rimGrad.setColorAt(0.76, QColor(255, 255, 255, 65));
+					rimGrad.setColorAt(1.0, QColor(255, 255, 255, 185));
 				}
-				const auto innerRimRect = dark ? rimRect : fullRect.adjusted(1.25, 1.25, -1.25, -1.25);
-				const auto innerRimRadius = dark ? rimRadius : std::max(0., baseRadius - 1.25);
-				painter.setBrush(Qt::NoBrush);
 				painter.setPen(QPen(QBrush(rimGrad), rimWidth));
-				painter.drawRoundedRect(innerRimRect, innerRimRadius, innerRimRadius);
+				painter.drawRoundedRect(rimRect, rimRadius, rimRadius);
 			}
 		}
 	}

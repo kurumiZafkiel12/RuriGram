@@ -31,6 +31,7 @@ class FloatingPlayer;
 
 namespace ExtrasUi {
 class DownloadHeaderButton;
+class FloatingSurfaceHost;
 } // namespace ExtrasUi
 
 namespace MTP {
@@ -407,6 +408,9 @@ private:
 	std::unique_ptr<HistoryView::ContactStatus> _forumReportBar;
 
 	base::unique_qptr<Ui::RpWidget> _chatFilters;
+	base::unique_qptr<Ui::AbstractButton> _planASettingsButton;
+	std::unique_ptr<ExtrasUi::FloatingSurfaceHost> _dialogsGlassHost;
+	bool _capturingDialogsBackdrop = false;
 
 	base::unique_qptr<Ui::SlideWrap<Ui::RpWidget>> _topBarSuggestion;
 	base::unique_qptr<Ui::RpWidget> _topBarSuggestionPlaceholder;
