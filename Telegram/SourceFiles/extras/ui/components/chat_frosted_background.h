@@ -27,10 +27,32 @@ public:
 	void paint(QPainter &p, QRect area, QColor tint);
 
 private:
+	struct BezelEntry {
+		uint16_t x = 0;
+		uint16_t y = 0;
+		float dxR = 0.0f;
+		float dyR = 0.0f;
+		float dxG = 0.0f;
+		float dyG = 0.0f;
+		float dxB = 0.0f;
+		float dyB = 0.0f;
+		float mixW = 0.0f;
+		float darkRingDark = 0.0f;
+		float darkRingLight = 0.0f;
+	};
+
 	struct Tile {
 		QRect area;
 		QImage sample;
 		QImage blurred;
+		QImage refracted;
+		QRect refractedArea;
+		QRgb refractedTint = 0;
+		uint64_t generation = 0;
+		uint64_t refractedGeneration = 0;
+		QSize lutSize;
+		bool lutFullPill = true;
+		std::vector<BezelEntry> bezelLut;
 		bool dirty = true;
 	};
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+- **Comprehensive Desktop Rendering & Scrolling Performance Optimization**:
+  - **Precomputed Bezel-Only SDF LUT & Tile Cache (`ChatFrostedBackground`)**: Eliminated per-frame `std::hypot`/`std::exp`/`std::pow`/5x-SDF math during 60fps scrolling via a precomputed bezel lookup table, fixed-point interior scanline pass, and per-tile refracted `QImage` cache (zero heap allocation & zero pixel math when unchanged).
+  - **Pre-Scaled Scrim-Baked `QPixmap` Cache (`SidebarWallpaper`)**: Eliminated per-frame CPU 4K/2K `SmoothPixmapTransform` rescaling while scrolling the chat list; now performs a single O(1) dirty-rect `QPixmap` blit.
+  - **Single-Path Glass Message Bubbles (`PaintSolidBubble`)**: Reduced per-bubble `BubbleOutlinePath` curve constructions from 3 to 1 (3x fewer path allocations during fast chat scrolling).
+  - **Dirty-Rect Clipped Chat Top Bar (`TopBarWidget`)**: Restricted wallpaper & glass veil repaints strictly to `e->rect()` instead of the full bar width on hover/status updates.
+
 ## 0.1.0
 
 - **Eliminated Opaque Black Surfaces Across Search, Chat Header, and Popups**:

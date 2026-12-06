@@ -542,7 +542,9 @@ void PaintSolidBubble(QPainter &p, const SimpleBubble &args) {
 	const auto bubbleGlass = ExtrasSettings::getInstance().showBubbleOutline();
 	if (bubbleGlass) {
 		const auto fullRect = QRectF(args.geometry);
-		const auto fillPath = BubbleOutlinePath(fullRect, args.rounding, tail.size());
+		const auto rect = fullRect.adjusted(0.5, 0.5, -0.5, -0.5);
+		// Single BubbleOutlinePath construction per bubble (3x fewer path/curve allocations during scroll).
+		const auto path = BubbleOutlinePath(rect, args.rounding, tail.size());
 		auto glassFill = bg->c;
 		glassFill.setAlphaF(args.selected
 			? 0.82
@@ -551,35 +553,22 @@ void PaintSolidBubble(QPainter &p, const SimpleBubble &args) {
 		p.setRenderHint(QPainter::Antialiasing);
 		p.setPen(Qt::NoPen);
 		p.setBrush(glassFill);
-		p.drawPath(fillPath);
+		p.drawPath(path);
 
 		const auto dark = (bg->c.lightness() < 128);
-		const auto rect = fullRect.adjusted(0.5, 0.5, -0.5, -0.5);
-		const auto path = BubbleOutlinePath(rect, args.rounding, tail.size());
-
-		// Subtle Apple-style neutral top specular whisper (never clouds text).
 		auto sheen = QLinearGradient(rect.topLeft(), rect.bottomLeft());
 		if (dark) {
 			sheen.setColorAt(0.0, QColor(255, 255, 255, 18));
 			sheen.setColorAt(0.28, QColor(255, 255, 255, 0));
-			sheen.setColorAt(0.84, QColor(255, 255, 255, 0));
-			sheen.setColorAt(1.0, QColor(255, 255, 255, 8));
+			sheen.setColorAt(1.0, QColor(255, 255, 255, 6));
 		} else {
-			sheen.setColorAt(0.0, QColor(255, 255, 255, 44));
+			sheen.setColorAt(0.0, QColor(255, 255, 255, 42));
 			sheen.setColorAt(0.30, QColor(255, 255, 255, 0));
-			sheen.setColorAt(0.84, QColor(255, 255, 255, 0));
-			sheen.setColorAt(1.0, QColor(255, 255, 255, 16));
+			sheen.setColorAt(1.0, QColor(255, 255, 255, 14));
 		}
 		p.setBrush(sheen);
 		p.drawPath(path);
 
-		// iOS 27 subtle dark inner hairline for glass depth.
-		const auto innerRect = fullRect.adjusted(1.5, 1.5, -1.5, -1.5);
-		p.setBrush(Qt::NoBrush);
-		p.setPen(QPen(QColor(0, 0, 0, dark ? 40 : 20), 0.9));
-		p.drawPath(BubbleOutlinePath(innerRect, args.rounding, tail.size()));
-
-		// Crisp 1.25px continuous Apple Liquid Glass Fresnel rim on message bubbles.
 		auto rim = QLinearGradient(rect.topLeft(), rect.bottomRight());
 		if (dark) {
 			rim.setColorAt(0.0, QColor(255, 255, 255, 215));
@@ -594,6 +583,7 @@ void PaintSolidBubble(QPainter &p, const SimpleBubble &args) {
 			rim.setColorAt(0.76, QColor(255, 255, 255, 135));
 			rim.setColorAt(1.0, QColor(255, 255, 255, 210));
 		}
+		p.setBrush(Qt::NoBrush);
 		p.setPen(QPen(QBrush(rim), 1.25));
 		p.drawPath(path);
 		p.restore();

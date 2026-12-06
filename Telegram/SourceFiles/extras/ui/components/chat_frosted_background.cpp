@@ -177,6 +177,7 @@ bool ChatFrostedBackground::refreshTile(Tile &tile) {
 	}
 	tile.sample = sample;
 	tile.blurred = Images::BlurLargeImage(std::move(sample), kBlurRadius);
+	++tile.generation;
 	return true;
 }
 
@@ -199,91 +200,127 @@ void ChatFrostedBackground::paint(QPainter &p, QRect area, QColor tint) {
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
 	p.setRenderHint(QPainter::Antialiasing);
 
-	// True Apple Liquid Glass SDF optical refraction:
-	// crystal-clear interior + cubic Snell edge bending + subtle RGB dispersion + iOS 27 inner depth.
+	// High-performance cached Apple Liquid Glass SDF optical refraction:
+	// 1) Zero-allocation cached QImage blit when backdrop & geometry are unchanged;
+	// 2) Precomputed bezel-only SDF LUT eliminates per-frame hypot/exp/pow/SDF calls during 60fps scrolling.
 	const auto tileRect = QRectF(i->area);
 	const auto darkTint = (tint.lightness() < 128);
 	if (!i->sample.isNull() && area.width() >= 16 && area.height() >= 16) {
 		const auto sw = std::max(1, (area.width() + kDownsample - 1) / kDownsample);
 		const auto sh = std::max(1, (area.height() + kDownsample - 1) / kDownsample);
-		auto glass = QImage(sw, sh, QImage::Format_ARGB32);
+		const auto fullPill = (area.height() <= 72);
+		const auto tintKey = tint.rgba();
 
-		const auto scaleX = float(i->sample.width()) / std::max(1.0f, float(i->area.width()));
-		const auto scaleY = float(i->sample.height()) / std::max(1.0f, float(i->area.height()));
-		const auto offX = float(area.left() - i->area.left()) * scaleX;
-		const auto offY = float(area.top() - i->area.top()) * scaleY;
-
-		const auto hx = sw * 0.5f;
-		const auto hy = sh * 0.5f;
-		const auto rad = (area.height() <= 72)
-			? std::min(hx, hy)
-			: std::min(std::min(hx, hy), 24.0f / kDownsample);
-		const auto bevel = std::clamp(std::min(hx, hy) * 0.48f, 5.0f, 16.0f);
-		const auto maxBend = 26.0f;
-
-		const auto hasBlur = !i->blurred.isNull()
-			&& i->blurred.size() == i->sample.size();
-		const auto &centerImg = hasBlur ? i->blurred : i->sample;
-
-		for (auto y = 0; y < sh; ++y) {
-			auto *dst = reinterpret_cast<QRgb*>(glass.scanLine(y));
-			const auto py = (y + 0.5f) - hy;
-			for (auto x = 0; x < sw; ++x) {
-				const auto px = (x + 0.5f) - hx;
-				const auto d = sdRoundedBox(px, py, hx, hy, rad);
-				const auto sx0 = offX + x + 0.5f;
-				const auto sy0 = offY + y + 0.5f;
-				const auto distIn = std::max(0.0f, -d);
-
-				if (distIn >= bevel) {
-					// Crystal-clear optical core (minimal frost, zero milky washout).
-					const auto c = sampleBilinear(centerImg, sx0, sy0);
-					const auto boost = darkTint ? 1.04f : 1.03f;
-					const auto r = std::clamp(int(qRed(c) * boost + 4), 0, 255);
-					const auto g = std::clamp(int(qGreen(c) * boost + 4), 0, 255);
-					const auto b = std::clamp(int(qBlue(c) * boost + 5), 0, 255);
-					dst[x] = qRgba(r, g, b, 255);
-					continue;
+		if (i->refractedGeneration != i->generation
+			|| i->refractedArea != area
+			|| i->refractedTint != tintKey
+			|| i->refracted.size() != QSize(sw, sh)) {
+			if (i->refracted.size() != QSize(sw, sh)) {
+				i->refracted = QImage(sw, sh, QImage::Format_RGB32);
+			}
+			// Rebuild static bezel LUT only when capsule dimensions change.
+			if (i->lutSize != QSize(sw, sh) || i->lutFullPill != fullPill) {
+				i->lutSize = QSize(sw, sh);
+				i->lutFullPill = fullPill;
+				i->bezelLut.clear();
+				const auto hx = sw * 0.5f;
+				const auto hy = sh * 0.5f;
+				const auto rad = fullPill
+					? std::min(hx, hy)
+					: std::min(std::min(hx, hy), 24.0f / kDownsample);
+				const auto bevel = std::clamp(std::min(hx, hy) * 0.48f, 5.0f, 16.0f);
+				const auto maxBend = 26.0f;
+				i->bezelLut.reserve(size_t((sw + sh) * bevel));
+				for (auto y = 0; y < sh; ++y) {
+					const auto py = (y + 0.5f) - hy;
+					for (auto x = 0; x < sw; ++x) {
+						const auto px = (x + 0.5f) - hx;
+						const auto d = sdRoundedBox(px, py, hx, hy, rad);
+						const auto distIn = std::max(0.0f, -d);
+						if (distIn >= bevel) {
+							continue;
+						}
+						const auto eps = 0.75f;
+						auto nx = sdRoundedBox(px + eps, py, hx, hy, rad)
+							- sdRoundedBox(px - eps, py, hx, hy, rad);
+						auto ny = sdRoundedBox(px, py + eps, hx, hy, rad)
+							- sdRoundedBox(px, py - eps, hx, hy, rad);
+						const auto nl = std::hypot(nx, ny);
+						if (nl > 1e-4f) {
+							nx /= nl;
+							ny /= nl;
+						}
+						const auto t = std::clamp(1.0f - distIn / bevel, 0.0f, 1.0f);
+						const auto bend = t * t * t * maxBend;
+						const auto ringFactor = std::exp(-std::pow((distIn - 1.6f) / 1.0f, 2.0f));
+						i->bezelLut.push_back(BezelEntry{
+							.x = uint16_t(x),
+							.y = uint16_t(y),
+							.dxR = nx * bend * 1.06f,
+							.dyR = ny * bend * 1.06f,
+							.dxG = nx * bend,
+							.dyG = ny * bend,
+							.dxB = nx * bend * 0.94f,
+							.dyB = ny * bend * 0.94f,
+							.mixW = std::clamp(t * 1.35f, 0.0f, 1.0f),
+							.darkRingDark = ringFactor * 16.0f,
+							.darkRingLight = ringFactor * 12.0f,
+						});
+					}
 				}
+			}
 
-				// Curved bezel: finite-difference SDF normal + cubic Snell refraction + subtle RGB dispersion.
-				const auto eps = 0.75f;
-				auto nx = sdRoundedBox(px + eps, py, hx, hy, rad)
-					- sdRoundedBox(px - eps, py, hx, hy, rad);
-				auto ny = sdRoundedBox(px, py + eps, hx, hy, rad)
-					- sdRoundedBox(px, py - eps, hx, hy, rad);
-				const auto nl = std::hypot(nx, ny);
-				if (nl > 1e-4f) {
-					nx /= nl;
-					ny /= nl;
+			const auto scaleX = float(i->sample.width()) / std::max(1.0f, float(i->area.width()));
+			const auto scaleY = float(i->sample.height()) / std::max(1.0f, float(i->area.height()));
+			const auto offX = float(area.left() - i->area.left()) * scaleX;
+			const auto offY = float(area.top() - i->area.top()) * scaleY;
+			const auto hasBlur = !i->blurred.isNull()
+				&& i->blurred.size() == i->sample.size();
+			const auto &centerImg = hasBlur ? i->blurred : i->sample;
+
+			// Fast flat interior pass (pure scanline copy + slight crystal lift, zero SDF math).
+			const auto cw = centerImg.width();
+			const auto ch = centerImg.height();
+			const auto boostNum = darkTint ? 266 : 264; // ~1.04 / 1.03 fixed-point (/256)
+			for (auto y = 0; y < sh; ++y) {
+				auto *dst = reinterpret_cast<QRgb*>(i->refracted.scanLine(y));
+				const auto sy = std::clamp(int(offY + y + 0.5f), 0, ch - 1);
+				const auto *srcRow = reinterpret_cast<const QRgb*>(centerImg.constScanLine(sy));
+				for (auto x = 0; x < sw; ++x) {
+					const auto sx = std::clamp(int(offX + x + 0.5f), 0, cw - 1);
+					const auto c = srcRow[sx];
+					const auto r = std::min(255, ((qRed(c) * boostNum) >> 8) + 4);
+					const auto g = std::min(255, ((qGreen(c) * boostNum) >> 8) + 4);
+					const auto b = std::min(255, ((qBlue(c) * boostNum) >> 8) + 5);
+					dst[x] = qRgb(r, g, b);
 				}
+			}
 
-				const auto t = std::clamp(1.0f - distIn / bevel, 0.0f, 1.0f);
-				const auto bend = t * t * t * maxBend;
-
-				const auto cR = sampleBilinear(i->sample, sx0 - nx * bend * 1.06f, sy0 - ny * bend * 1.06f);
-				const auto cG = sampleBilinear(i->sample, sx0 - nx * bend, sy0 - ny * bend);
-				const auto cB = sampleBilinear(i->sample, sx0 - nx * bend * 0.94f, sy0 - ny * bend * 0.94f);
-
-				// Blend refracted crystal edge smoothly into the core.
+			// Bezel-only physical Snell refraction pass via precomputed LUT.
+			for (const auto &e : i->bezelLut) {
+				const auto sx0 = offX + e.x + 0.5f;
+				const auto sy0 = offY + e.y + 0.5f;
+				const auto cR = sampleBilinear(i->sample, sx0 - e.dxR, sy0 - e.dyR);
+				const auto cG = sampleBilinear(i->sample, sx0 - e.dxG, sy0 - e.dyG);
+				const auto cB = sampleBilinear(i->sample, sx0 - e.dxB, sy0 - e.dyB);
 				const auto core = sampleBilinear(centerImg, sx0, sy0);
-				const auto mixW = std::clamp(t * 1.35f, 0.0f, 1.0f);
-				auto r = qRed(core) * (1.0f - mixW) + qRed(cR) * mixW;
-				auto g = qGreen(core) * (1.0f - mixW) + qGreen(cG) * mixW;
-				auto b = qBlue(core) * (1.0f - mixW) + qBlue(cB) * mixW;
-
-				// Subtle crystal brightening + iOS 27 dark inner depth ring (no blurry white halo on downsampled pixels).
-				const auto darkRing = std::exp(-std::pow((distIn - 1.6f) / 1.0f, 2.0f))
-					* (darkTint ? 16.0f : 12.0f);
-
-				dst[x] = qRgba(
+				const auto invW = 1.0f - e.mixW;
+				const auto r = qRed(core) * invW + qRed(cR) * e.mixW;
+				const auto g = qGreen(core) * invW + qGreen(cG) * e.mixW;
+				const auto b = qBlue(core) * invW + qBlue(cB) * e.mixW;
+				const auto darkRing = darkTint ? e.darkRingDark : e.darkRingLight;
+				auto *dst = reinterpret_cast<QRgb*>(i->refracted.scanLine(e.y));
+				dst[e.x] = qRgb(
 					std::clamp(int(r * 1.04f + 2.0f - darkRing), 0, 255),
 					std::clamp(int(g * 1.04f + 2.0f - darkRing), 0, 255),
-					std::clamp(int(b * 1.05f + 3.0f - darkRing), 0, 255),
-					255);
+					std::clamp(int(b * 1.05f + 3.0f - darkRing), 0, 255));
 			}
+
+			i->refractedGeneration = i->generation;
+			i->refractedArea = area;
+			i->refractedTint = tintKey;
 		}
-		p.drawImage(QRectF(area), glass);
+		p.drawImage(QRectF(area), i->refracted);
 	} else {
 		p.drawImage(tileRect, i->blurred);
 	}

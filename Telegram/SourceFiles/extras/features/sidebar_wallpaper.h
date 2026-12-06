@@ -34,6 +34,16 @@ struct State {
 	qreal zoom = 1.0;
 	bool loaded = false;
 	rpl::event_stream<> changes;
+
+	// Pre-scaled & scrim-baked QPixmap cache for O(1) GPU blit on every scroll frame.
+	QPixmap cachedPixmap;
+	QSize cachedHostSize;
+	qint64 cachedSourceKey = 0;
+	qreal cachedFx = -1.0;
+	qreal cachedFy = -1.0;
+	qreal cachedZoom = -1.0;
+	bool cachedDark = false;
+	bool cachedScrim = false;
 };
 
 [[nodiscard]] inline State &state() {
@@ -171,29 +181,65 @@ inline bool paint(
 	if (!isActive() || hostSize.isEmpty() || area.isEmpty()) {
 		return false;
 	}
-	const auto &st = state();
-	p.save();
-	p.setClipRect(area, Qt::IntersectClip);
-
+	auto &st = state();
+	const auto dark = Ui::IsDarkPalette(*style::main_palette::get());
+	const QImage *srcImg = nullptr;
 	if (st.mode == Mode::CustomImage && !st.customImage.isNull()) {
-		paintImageWithCrop(p, st.customImage, hostSize, st.focusX, st.focusY, st.zoom);
+		srcImg = &st.customImage;
 	} else {
 		const auto theme = controller->currentChatTheme();
 		const auto &bgImg = theme->background().prepared;
 		if (!bgImg.isNull()) {
-			paintImageWithCrop(p, bgImg, hostSize, st.focusX, st.focusY, st.zoom);
-		} else {
-			Window::SectionWidget::PaintBackground(
-				p,
-				theme,
-				hostSize,
-				area,
-				controller->isGifPausedAtLeastFor(Window::GifPauseReason::Any));
+			srcImg = &bgImg;
 		}
 	}
 
+	if (srcImg) {
+		const auto key = srcImg->cacheKey();
+		if (st.cachedPixmap.isNull()
+			|| st.cachedHostSize != hostSize
+			|| st.cachedSourceKey != key
+			|| st.cachedFx != st.focusX
+			|| st.cachedFy != st.focusY
+			|| st.cachedZoom != st.zoom
+			|| st.cachedDark != dark
+			|| st.cachedScrim != addReadabilityScrim) {
+			st.cachedPixmap = QPixmap(hostSize);
+			st.cachedPixmap.fill(Qt::black);
+			{
+				QPainter cp(&st.cachedPixmap);
+				paintImageWithCrop(cp, *srcImg, hostSize, st.focusX, st.focusY, st.zoom);
+				if (addReadabilityScrim) {
+					cp.fillRect(
+						QRect(QPoint(), hostSize),
+						dark ? QColor(12, 14, 20, 118) : QColor(255, 255, 255, 96));
+				}
+			}
+			st.cachedHostSize = hostSize;
+			st.cachedSourceKey = key;
+			st.cachedFx = st.focusX;
+			st.cachedFy = st.focusY;
+			st.cachedZoom = st.zoom;
+			st.cachedDark = dark;
+			st.cachedScrim = addReadabilityScrim;
+		}
+		// Single O(1) blit of the exact dirty rect — zero per-frame 4K rescaling!
+		const auto validArea = area.intersected(QRect(QPoint(), hostSize));
+		if (!validArea.isEmpty()) {
+			p.drawPixmap(validArea, st.cachedPixmap, validArea);
+		}
+		return true;
+	}
+
+	p.save();
+	p.setClipRect(area, Qt::IntersectClip);
+	Window::SectionWidget::PaintBackground(
+		p,
+		controller->currentChatTheme(),
+		hostSize,
+		area,
+		controller->isGifPausedAtLeastFor(Window::GifPauseReason::Any));
 	if (addReadabilityScrim) {
-		const auto dark = Ui::IsDarkPalette(*style::main_palette::get());
 		p.fillRect(area, dark ? QColor(12, 14, 20, 118) : QColor(255, 255, 255, 96));
 	}
 	p.restore();
