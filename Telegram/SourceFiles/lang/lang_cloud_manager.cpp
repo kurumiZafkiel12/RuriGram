@@ -260,6 +260,12 @@ void CloudManager::setSuggestedLanguage(const QString &langCode) {
 	if (!_languageWasSuggested) {
 		_languageWasSuggested = true;
 		_firstLanguageSuggestion.fire({});
+		if (_langpack.id().isEmpty() && !_langpack.isCustom()) {
+			const auto target = _suggestedLanguage.startsWith(u"zh"_q)
+				? _suggestedLanguage
+				: u"zh-hans-raw"_q;
+			switchToLanguage(target);
+		}
 	}
 }
 

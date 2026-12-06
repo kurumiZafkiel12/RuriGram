@@ -552,17 +552,61 @@ void PaintSolidBubble(QPainter &p, const SimpleBubble &args) {
 	});
 
 	if (ExtrasSettings::getInstance().showBubbleOutline()) {
-		auto color = st.msgShadow->c;
-		color.setAlphaF(0.35);
+		const auto dark = (bg->c.lightness() < 128);
+		const auto rect = QRectF(args.geometry).adjusted(0.6, 0.6, -0.6, -0.6);
+		const auto path = BubbleOutlinePath(rect, args.rounding, tail.size());
 		p.save();
 		p.setRenderHint(QPainter::Antialiasing);
-		p.setPen(QPen(color, 1.));
+
+		// Liquid Glass convex surface sheen inside the bubble.
+		auto sheen = QLinearGradient(rect.topLeft(), rect.bottomRight());
+		if (dark) {
+			sheen.setColorAt(0.0, QColor(235, 242, 255, args.outbg ? 32 : 24));
+			sheen.setColorAt(0.35, QColor(175, 198, 255, 8));
+			sheen.setColorAt(0.75, QColor(0, 0, 0, 0));
+			sheen.setColorAt(1.0, QColor(8, 12, 32, 26));
+		} else {
+			sheen.setColorAt(0.0, QColor(255, 255, 255, args.outbg ? 82 : 110));
+			sheen.setColorAt(0.40, QColor(240, 245, 255, 16));
+			sheen.setColorAt(0.80, QColor(92, 124, 255, 0));
+			sheen.setColorAt(1.0, QColor(40, 60, 140, 14));
+		}
+		p.setPen(Qt::NoPen);
+		p.setBrush(sheen);
+		p.drawPath(path);
+
+		// Inner optical edge refraction transition band.
+		const auto innerRect = rect.adjusted(1.5, 1.5, -1.5, -1.5);
+		const auto innerPath = BubbleOutlinePath(innerRect, args.rounding, tail.size());
+		auto innerRim = QLinearGradient(innerRect.topLeft(), innerRect.bottomRight());
+		if (dark) {
+			innerRim.setColorAt(0.0, QColor(210, 228, 255, 48));
+			innerRim.setColorAt(0.45, QColor(125, 165, 255, 18));
+			innerRim.setColorAt(1.0, QColor(160, 130, 255, 28));
+		} else {
+			innerRim.setColorAt(0.0, QColor(255, 255, 255, 135));
+			innerRim.setColorAt(0.50, QColor(135, 165, 255, 32));
+			innerRim.setColorAt(1.0, QColor(92, 124, 255, 26));
+		}
 		p.setBrush(Qt::NoBrush);
-		// 描边在填充后画到气泡内，避免零顶边距时越出消息的刷新范围。
-		p.drawPath(BubbleOutlinePath(
-			QRectF(args.geometry).adjusted(0.5, 0.5, -0.5, -0.5),
-			args.rounding,
-			tail.size()));
+		p.setPen(QPen(QBrush(innerRim), 1.8));
+		p.drawPath(innerPath);
+
+		// Directional specular rim highlight (top-left Fresnel -> smooth fade).
+		auto rim = QLinearGradient(rect.topLeft(), rect.bottomRight());
+		if (dark) {
+			rim.setColorAt(0.0, QColor(240, 246, 255, args.outbg ? 155 : 130));
+			rim.setColorAt(0.30, QColor(150, 185, 255, 70));
+			rim.setColorAt(0.68, QColor(92, 124, 255, 34));
+			rim.setColorAt(1.0, QColor(195, 215, 255, 64));
+		} else {
+			rim.setColorAt(0.0, QColor(255, 255, 255, 230));
+			rim.setColorAt(0.32, QColor(120, 152, 255, 78));
+			rim.setColorAt(0.70, QColor(92, 124, 255, 44));
+			rim.setColorAt(1.0, QColor(255, 255, 255, 145));
+		}
+		p.setPen(QPen(QBrush(rim), 1.25));
+		p.drawPath(path);
 		p.restore();
 	}
 }

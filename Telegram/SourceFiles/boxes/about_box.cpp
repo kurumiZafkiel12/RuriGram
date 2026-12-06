@@ -5,6 +5,10 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtNetwork/QNetworkAccessManager>
+#include <QtNetwork/QNetworkReply>
 #include "boxes/about_box.h"
 
 #include "base/platform/base_platform_info.h"
@@ -88,6 +92,62 @@ void AboutBox(not_null<Ui::GenericBox*> box, Window::SessionController* controll
 	};
 
 	addText(aboutText());
+
+	const auto updateStatus = layout->add(
+		object_ptr<Ui::FlatLabel>(box, QString(), st::aboutLabel),
+		st::boxRowPadding);
+	updateStatus->setLinksTrusted();
+	updateStatus->hide();
+
+	const auto checkBtn = layout->add(
+		object_ptr<Ui::LinkButton>(
+			box,
+			u"检查 RuriGram 更新"_q,
+			st::aboutVersionLink),
+		st::boxRowPadding);
+	checkBtn->setClickedCallback([=] {
+		updateStatus->setText(u"正在检查 GitHub 最新版本..."_q);
+		updateStatus->show();
+		const auto manager = new QNetworkAccessManager(box);
+		auto req = QNetworkRequest(QUrl(
+			u"https://api.github.com/repos/kurumiZafkiel12/RuriGram/releases/latest"_q));
+		req.setRawHeader("Accept", "application/vnd.github+json");
+		req.setHeader(QNetworkRequest::UserAgentHeader, u"RuriGram"_q);
+		req.setAttribute(
+			QNetworkRequest::RedirectPolicyAttribute,
+			QNetworkRequest::NoLessSafeRedirectPolicy);
+		const auto reply = manager->get(req);
+		QObject::connect(reply, &QNetworkReply::finished, box, [=] {
+			reply->deleteLater();
+			manager->deleteLater();
+			if (reply->error() != QNetworkReply::NoError) {
+				updateStatus->setText(u"检查更新失败，请点击左下角 GitHub 手动查看。"_q);
+				return;
+			}
+			const auto obj = QJsonDocument::fromJson(reply->readAll()).object();
+			const auto tag = obj.value(u"tag_name"_q).toString().trimmed();
+			const auto htmlUrl = obj.value(u"html_url"_q).toString().trimmed();
+			const auto remoteVer = tag.startsWith('v') ? tag.mid(1) : tag;
+			const auto localVer = QString::fromLatin1(AppVersionStr);
+			const auto parseParts = [](const QString &v) {
+				auto out = QList<int>();
+				for (const auto &p : v.split('.')) {
+					out.push_back(p.toInt());
+				}
+				while (out.size() < 3) out.push_back(0);
+				return out;
+			};
+			if (!remoteVer.isEmpty() && parseParts(remoteVer) > parseParts(localVer)) {
+				updateStatus->setText(u"发现新版本 RuriGram %1，正在打开下载页..."_q.arg(remoteVer));
+				File::OpenUrl(htmlUrl.isEmpty()
+					? (projectGithubLink() + u"/releases/latest"_q)
+					: htmlUrl);
+			} else {
+				updateStatus->setText(u"当前已是最新版本（RuriGram %1）。"_q.arg(localVer));
+			}
+		});
+	});
+	Ui::AddSkip(layout, st::aboutSkip);
 
 	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 	box->addLeftButton(

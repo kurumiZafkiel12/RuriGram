@@ -10,11 +10,11 @@
 namespace ExtrasUi {
 namespace {
 
-constexpr auto kDownsample = 8;
-constexpr auto kBlurRadius = 3;
+constexpr auto kDownsample = 6;
+constexpr auto kBlurRadius = 4;
 constexpr auto kBlurPadding = kDownsample * kBlurRadius;
 constexpr auto kFrameInterval = 16;
-constexpr auto kTintOpacity = 0.76;
+constexpr auto kTintOpacity = 0.46;
 
 } // namespace
 

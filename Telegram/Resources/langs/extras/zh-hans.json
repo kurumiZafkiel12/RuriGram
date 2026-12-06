@@ -500,7 +500,7 @@
   "SettingsBiggerWindow": "放大窗口",
   "SettingsIncreaseWebviewHeight": "增加内容高度",
   "SettingsIncreaseWebviewWidth": "增加内容宽度",
-  "RegexFilters": "消息过滤器",
+  "RegexFilters": "关键词与正则过滤",
   "RegexFiltersAmount_zero": "%1$d 过滤器",
   "RegexFiltersAmount_one": "%1$d 过滤器",
   "RegexFiltersAmount_two": "%1$d 过滤器",

@@ -77,7 +77,8 @@ void ExtrasLanguage::init() {
 bool ExtrasLanguage::loadBundledLanguage() {
 	const auto langId = Lang::GetInstance().id();
 	const auto baseId = Lang::GetInstance().baseId();
-	for (const auto &id : { langId, baseId }) {
+	const auto fallbackId = langId.isEmpty() ? u"zh-hans"_q : QString();
+	for (const auto &id : { langId, baseId, fallbackId }) {
 		const auto mapped = MappedLanguageId(id);
 		if (mapped.isEmpty()) {
 			continue;

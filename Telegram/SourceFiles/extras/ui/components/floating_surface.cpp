@@ -8,6 +8,10 @@
 #include "styles/palette.h"
 
 #include <QtCore/QEvent>
+#include <QtCore/QPointer>
+#include <QtCore/QTimer>
+#include <QtCore/QVariant>
+#include <QtGui/QLinearGradient>
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
 #include <QtGui/QRegion>
@@ -294,20 +298,73 @@ void FloatingSurface::draw(QPainter *p) {
 		painter.drawPixmap(offset, source);
 		painter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
 		painter.drawPixmap(0, 0, _mask);
-		if (_style.border && !windowMaterial) {
+		// KurumiGram Liquid Glass optical overlay: specular volume sheen + convex rim refraction transition.
+		{
+			const auto dark = Ui::IsDarkPalette(*style::main_palette::get());
 			painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
 			painter.setRenderHint(QPainter::Antialiasing);
-			painter.setPen(QPen(_style.border(), _style.borderWidth));
-			painter.setBrush(Qt::NoBrush);
-			const auto half = _style.borderWidth / 2.;
 			for (const auto &shape : _shapes) {
-				const auto rect = QRectF(shape.rect).adjusted(
-					half,
-					half,
-					-half,
-					-half);
-				const auto radius = std::max(0., shapeRadius(shape) - half);
-				painter.drawRoundedRect(rect, radius, radius);
+				const auto fullRect = QRectF(shape.rect);
+				if (fullRect.width() < 4. || fullRect.height() < 4.) {
+					continue;
+				}
+				const auto baseRadius = shapeRadius(shape);
+
+				// 1. Subtle convex glass surface sheen (top-left light to bottom-right depth).
+				auto sheen = QLinearGradient(fullRect.topLeft(), fullRect.bottomRight());
+				if (dark) {
+					sheen.setColorAt(0.0, QColor(235, 242, 255, 28));
+					sheen.setColorAt(0.32, QColor(180, 200, 255, 8));
+					sheen.setColorAt(0.75, QColor(12, 16, 40, 0));
+					sheen.setColorAt(1.0, QColor(8, 12, 32, 24));
+				} else {
+					sheen.setColorAt(0.0, QColor(255, 255, 255, 72));
+					sheen.setColorAt(0.38, QColor(240, 245, 255, 16));
+					sheen.setColorAt(0.80, QColor(92, 124, 255, 0));
+					sheen.setColorAt(1.0, QColor(40, 56, 120, 14));
+				}
+				painter.setPen(Qt::NoPen);
+				painter.setBrush(sheen);
+				painter.drawRoundedRect(fullRect, baseRadius, baseRadius);
+
+				// 2. Inner edge refraction transition band (smooth optical falloff near rim).
+				const auto innerRect = fullRect.adjusted(2.0, 2.0, -2.0, -2.0);
+				const auto innerRadius = std::max(0., baseRadius - 2.0);
+				auto innerRim = QLinearGradient(innerRect.topLeft(), innerRect.bottomRight());
+				if (dark) {
+					innerRim.setColorAt(0.0, QColor(215, 232, 255, 62));
+					innerRim.setColorAt(0.28, QColor(125, 175, 255, 28));
+					innerRim.setColorAt(0.68, QColor(168, 130, 255, 18));
+					innerRim.setColorAt(1.0, QColor(92, 124, 255, 36));
+				} else {
+					innerRim.setColorAt(0.0, QColor(255, 255, 255, 150));
+					innerRim.setColorAt(0.35, QColor(150, 185, 255, 42));
+					innerRim.setColorAt(0.72, QColor(180, 150, 255, 24));
+					innerRim.setColorAt(1.0, QColor(92, 124, 255, 34));
+				}
+				painter.setBrush(Qt::NoBrush);
+				painter.setPen(QPen(QBrush(innerRim), 2.2));
+				painter.drawRoundedRect(innerRect, innerRadius, innerRadius);
+
+				// 3. Outer directional specular rim (top-left Fresnel highlight -> soft bottom-right fade).
+				const auto rimWidth = std::max<qreal>(1.25, _style.borderWidth);
+				const auto half = rimWidth / 2.;
+				const auto rimRect = fullRect.adjusted(half, half, -half, -half);
+				const auto rimRadius = std::max(0., baseRadius - half);
+				auto rimGrad = QLinearGradient(rimRect.topLeft(), rimRect.bottomRight());
+				if (dark) {
+					rimGrad.setColorAt(0.0, QColor(242, 247, 255, 175));
+					rimGrad.setColorAt(0.25, QColor(170, 200, 255, 92));
+					rimGrad.setColorAt(0.62, QColor(115, 145, 255, 42));
+					rimGrad.setColorAt(1.0, QColor(190, 210, 255, 76));
+				} else {
+					rimGrad.setColorAt(0.0, QColor(255, 255, 255, 240));
+					rimGrad.setColorAt(0.30, QColor(140, 170, 255, 86));
+					rimGrad.setColorAt(0.68, QColor(92, 124, 255, 48));
+					rimGrad.setColorAt(1.0, QColor(255, 255, 255, 155));
+				}
+				painter.setPen(QPen(QBrush(rimGrad), rimWidth));
+				painter.drawRoundedRect(rimRect, rimRadius, rimRadius);
 			}
 		}
 	}
