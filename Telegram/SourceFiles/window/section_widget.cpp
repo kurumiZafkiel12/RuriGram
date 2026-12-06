@@ -5,8 +5,6 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
-#include <QtGui/QLinearGradient>
-#include <QtGui/QRadialGradient>
 #include "window/section_widget.h"
 #include "window/window_animation_snapshot.h"
 
@@ -422,58 +420,7 @@ void SectionWidget::PaintBackground(
 		return;
 	}
 	if (background.colorForFill) {
-		const auto dark = (background.colorForFill->lightness() < 128);
-		const auto targetSize = fill.isEmpty() ? clip.size() : fill;
-		if (!targetSize.isEmpty()) {
-			struct LiquidBgCache {
-				QSize size;
-				bool dark = false;
-				QPixmap pixmap;
-			};
-			static LiquidBgCache cache;
-			if (cache.size != targetSize || cache.dark != dark || cache.pixmap.isNull()) {
-				cache.size = targetSize;
-				cache.dark = dark;
-				cache.pixmap = QPixmap(targetSize);
-				auto bp = QPainter(&cache.pixmap);
-				bp.setRenderHint(QPainter::Antialiasing);
-				auto base = QLinearGradient(0, 0, 0, targetSize.height());
-				if (dark) {
-					base.setColorAt(0.0, QColor(16, 18, 44));
-					base.setColorAt(1.0, QColor(8, 10, 26));
-				} else {
-					base.setColorAt(0.0, QColor(238, 241, 255));
-					base.setColorAt(1.0, QColor(216, 224, 250));
-				}
-				bp.fillRect(QRect(QPoint(), targetSize), base);
-				struct Blob { double x, y, r; QColor c; };
-				const auto alpha = dark ? 115 : 88;
-				const Blob blobs[] = {
-					{ 0.18, 0.22, 0.58, QColor(120, 79, 255, alpha) },
-					{ 0.82, 0.20, 0.52, QColor(0, 191, 255, alpha) },
-					{ 0.78, 0.78, 0.50, QColor(255, 69, 161, int(alpha * 0.82)) },
-					{ 0.24, 0.80, 0.54, QColor(92, 124, 255, alpha) },
-					{ 0.52, 0.48, 0.44, QColor(41, 230, 178, int(alpha * 0.65)) },
-				};
-				const auto dim = std::max(targetSize.width(), targetSize.height());
-				for (const auto &b : blobs) {
-					const auto center = QPointF(b.x * targetSize.width(), b.y * targetSize.height());
-					const auto rad = b.r * dim;
-					auto g = QRadialGradient(center, rad);
-					auto mid = b.c;
-					mid.setAlpha(b.c.alpha() / 3);
-					auto edge = b.c;
-					edge.setAlpha(0);
-					g.setColorAt(0.0, b.c);
-					g.setColorAt(0.55, mid);
-					g.setColorAt(1.0, edge);
-					bp.fillRect(QRect(QPoint(), targetSize), g);
-				}
-			}
-			p.drawPixmap(clip, cache.pixmap, clip);
-		} else {
-			p.fillRect(clip, *background.colorForFill);
-		}
+		p.fillRect(clip, *background.colorForFill);
 		return;
 	}
 	const auto &gradient = background.gradientForFill;

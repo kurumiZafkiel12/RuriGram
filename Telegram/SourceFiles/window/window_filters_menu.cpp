@@ -5,6 +5,8 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include <QtGui/QLinearGradient>
+#include <QtGui/QPainterPath>
 #include "window/window_filters_menu.h"
 
 #include "extras/features/custom_logo/custom_logo.h"
@@ -137,32 +139,32 @@ void FiltersMenu::setup() {
 	_container->setVisualTabOrder(true);
 	_parent->heightValue() | rpl::on_next([=](int height) {
 		const auto width = st::windowFiltersWidth;
+		const auto pad = 8;
+		const auto topPad = 4;
+		const auto dockWidth = std::max(0, width - pad * 2);
+		const auto dockHeight = std::max(0, height - topPad - pad);
 		_outer.setGeometry(0, 0, width, height);
-		_menu.resizeToWidth(width);
-		_menu.move(0, 0);
-		_scroll.setGeometry(0, _menu.height(), width,
-			std::max(0, height - _menu.height()));
-		_container->resizeToWidth(width);
+		_menu.resizeToWidth(dockWidth);
+		_menu.move(pad, topPad);
+		_scroll.setGeometry(pad, topPad + _menu.height(), dockWidth,
+			std::max(0, dockHeight - _menu.height()));
+		_container->resizeToWidth(dockWidth);
 	}, _outer.lifetime());
 	_outer.paintRequest() | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(&_outer);
+		const auto shell = ShellBackgroundColor(&_outer);
 		p.fillRect(clip, ExtrasFeatures::WindowMaterial::surfaceColor(
-			&_outer, st::windowBg->c));
-	}, _outer.lifetime());
-
-	// 菜单悬停会重绘不透明按钮，圆角遮罩必须跟随按钮一起绘制。
-	const auto corner = Ui::CreateChild<Ui::RpWidget>(&_menu);
-	corner->setAttribute(Qt::WA_TransparentForMouseEvents);
-	corner->resize(st::windowCardRadius, st::windowCardRadius);
-	corner->paintRequest() | rpl::on_next([=] {
-		if (ExtrasFeatures::WindowMaterial::isActive(&_outer)) {
-			return;
+			&_outer, shell));
+		const auto dockRect = QRectF(8, 4, std::max(0, _outer.width() - 16),
+			std::max(0, _outer.height() - 12));
+		if (dockRect.width() > 2. && dockRect.height() > 2.) {
+			p.setRenderHint(QPainter::Antialiasing);
+			p.setPen(Qt::NoPen);
+			p.setBrush(ExtrasFeatures::WindowMaterial::surfaceColor(
+				&_outer, st::windowBg->c));
+			p.drawRoundedRect(dockRect, 18., 18.);
 		}
-		auto p = QPainter(corner);
-		ExtrasUi::WindowAppearance::paintTopCorners(
-			p, corner->rect(), ShellBackgroundColor(&_outer), true, false);
-	}, corner->lifetime());
-	corner->show();
+	}, _outer.lifetime());
 
 	const auto overlay = Ui::CreateChild<Ui::RpWidget>(&_outer);
 	overlay->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -174,9 +176,38 @@ void FiltersMenu::setup() {
 		if (ExtrasFeatures::WindowMaterial::isActive(&_outer)) {
 			return;
 		}
+		const auto dockRect = QRectF(8, 4, std::max(0, _outer.width() - 16),
+			std::max(0, _outer.height() - 12));
+		if (dockRect.width() <= 4. || dockRect.height() <= 4.) {
+			return;
+		}
 		auto p = QPainter(overlay);
-		p.fillRect(_outer.width() - st::lineWidth, 0, st::lineWidth,
-			_outer.height(), ShellBackgroundColor(&_outer));
+		p.setRenderHint(QPainter::Antialiasing);
+		const auto shell = ShellBackgroundColor(&_outer);
+		const auto radius = qreal(18);
+		QPainterPath outerPath;
+		outerPath.addRect(QRectF(_outer.rect()));
+		QPainterPath innerPath;
+		innerPath.addRoundedRect(dockRect, radius, radius);
+		p.setPen(Qt::NoPen);
+		p.setBrush(shell);
+		p.drawPath(outerPath.subtracted(innerPath));
+
+		const auto dark = (shell.lightness() < 128);
+		const auto rimRect = dockRect.adjusted(0.5, 0.5, -0.5, -0.5);
+		auto rim = QLinearGradient(rimRect.topLeft(), rimRect.bottomRight());
+		if (dark) {
+			rim.setColorAt(0.0, QColor(255, 255, 255, 72));
+			rim.setColorAt(0.35, QColor(255, 255, 255, 24));
+			rim.setColorAt(1.0, QColor(255, 255, 255, 36));
+		} else {
+			rim.setColorAt(0.0, QColor(255, 255, 255, 200));
+			rim.setColorAt(0.40, QColor(0, 0, 0, 22));
+			rim.setColorAt(1.0, QColor(0, 0, 0, 28));
+		}
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(QBrush(rim), 1.0));
+		p.drawRoundedRect(rimRect, radius - 0.5, radius - 0.5);
 	}, overlay->lifetime());
 	overlay->show();
 

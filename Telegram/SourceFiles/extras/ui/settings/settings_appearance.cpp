@@ -12,6 +12,8 @@
 #include "extras/ui/settings/extras_builder.h"
 #include "extras/ui/settings/settings_extras_utils.h"
 #include "extras/ui/settings/settings_main.h"
+#include "extras/ui/settings/settings_window_material.h"
+#include "settings/sections/settings_chat.h"
 #include "inline_bots/bot_attach_web_view.h"
 #include "main/main_session.h"
 #include "settings/settings_builder.h"
@@ -546,6 +548,15 @@ const auto kMeta = BuildHelper({
 	auto extras = ExtrasSectionBuilder(builder);
 
 	builder.addSkip();
+	builder.addSectionButton({
+		.id = u"extras/appearance/chatThemes"_q,
+		.title = rpl::single(u"主题、强调色与聊天壁纸"_q),
+		.targetSection = ChatId(),
+		.icon = { &st::menuIconPalette },
+		.description = rpl::single(u"切换浅色/深色主题、自定义强调色与聊天壁纸"_q),
+	});
+	buildWindowMaterial(builder);
+	builder.addDivider();
 	BuildAppIcon(builder, extras);
 	BuildAvatarCorners(builder, extras);
 	BuildAppearance(builder, extras);

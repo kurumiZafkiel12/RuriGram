@@ -789,11 +789,11 @@ private:
 	rpl::variable<bool> _spoofWebviewAsAndroid = false;
 	rpl::variable<bool> _increaseWebviewHeight = false;
 	rpl::variable<bool> _increaseWebviewWidth = false;
-	rpl::variable<WindowMaterial> _windowMaterial = WindowMaterial::Acrylic;
+	rpl::variable<WindowMaterial> _windowMaterial = WindowMaterial::Off;
 	rpl::variable<NotificationStyle> _notificationStyle = NotificationStyle::Cards;
 	rpl::variable<bool> _removeMessageTail = false;
 	rpl::variable<bool> _disableNotificationsDelay = false;
-	rpl::variable<bool> _devFeaturesEnabled = false;
+	rpl::variable<bool> _devFeaturesEnabled = true;
 	bool _devFeaturesExplicit = false;
 	rpl::variable<bool> _localPremium = false;
 	rpl::variable<bool> _showChannelReactions = true;

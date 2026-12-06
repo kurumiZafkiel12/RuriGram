@@ -1,24 +1,19 @@
 # Changelog
 
+## 0.0.5
+
+- **Floating Rounded Apple Liquid Glass Layout**:
+  - Redesigned main window multi-column layout into floating 18px-rounded cards with 8px breathing margins/gaps and crisp 1px Apple-style Fresnel rims across the left folder Dock, chat list card, chat panel, and collapsible right info card.
+- **Authentic Apple-native Liquid Glass Optics**:
+  - Replaced purple/blue painted borders and 5-blob background with true Apple-style neutral Liquid Glass: enhanced frosted backdrop clarity (`kDownsample=4`, `kTintOpacity=0.34`), subtle convex lens magnification, ~7px clear refracted outer rim band, and crisp 1px pure-white directional Fresnel edge highlight.
+  - Cleaned up message bubble outlines to crisp 1px neutral/white Apple-style specular rim.
+- **Fixed Accent Colors & Unified Theme Surfaces**:
+  - Removed hardcoded color overrides that broke accent color dots and caused left/right panel color mismatch; all accent colors and custom themes now respond immediately and consistently across the entire window.
+- **Cleaner Defaults & Unified Appearance Navigation**:
+  - Defaulted Window Background (Acrylic transparency) to `Off` so desktop clutter doesn't bleed through by default (still toggleable anytime).
+  - Unlocked Ghost Mode, Message Archive, and Keyword/Regex Filters by default in RuriGram Settings (removed the hidden 20-click gate).
+  - Added "Theme, Accent Color & Wallpaper" shortcut and "Window Background" directly at the top of RuriGram Settings -> Appearance.
+
 ## 0.0.4
 
-- **In-App Real Liquid Glass (KurumiGram-inspired)**:
-  - Upgraded `FloatingSurface` (top bar, pinned bar, compose capsule, search/floating cards) with KurumiGram-style convex optical glass sheen, inner edge refraction transition band, and directional top-left Fresnel specular rim highlight, and increased frosted background translucency.
-  - Upgraded message bubbles (`message_bubble.cpp`) with Liquid Glass surface sheen, inner optical refraction transition, and directional gradient specular rim.
-  - Added KurumiGram 5-blob liquid gradient default chat wallpaper (cached per size for 60fps rendering) while keeping optional Windows Acrylic window backdrop.
-- **Installer & Onboarding Fixes**:
-  - Added Simplified Chinese installer UI (`ChineseSimplified.isl`, default first language).
-  - Auto-terminates running `RuriGram.exe` / `TelegramWidgetHelper.exe` before upgrading.
-  - Unified install directory to `%LOCALAPPDATA%\Programs\RuriGram` so existing logins and `tdata` carry over seamlessly; removed `tdata` from uninstall deletion rules.
-  - Defaulted first-launch UI language to Simplified Chinese (`zh-hans`).
-- **Built-in Update Check & Slimmer Binary**:
-  - Added in-app GitHub Release update checker in About RuriGram (checks `kurumiZafkiel12/RuriGram` latest release).
-  - Re-enabled `/OPT:REF` linker dead-code stripping to dramatically shrink binary and installer footprint.
-
-## 0.0.3
-
-- Redesigned overall UI into KurumiGram-inspired Liquid Glass theme (Day & Night) and ported AstraGram v7.4.6.6–v7.4.6.10 updates.
-
-## 0.0.2
-
-- Removed unrelated third-party donation box, Afdian links, community channel invite popup, and upstream remote badge requests; rebuilt onto a clean single-author baseline.
+- Added Simplified Chinese installer with auto-kill and `%LOCALAPPDATA%\Programs\RuriGram` login preservation, default Simplified Chinese UI, About-page GitHub update checker, and `/OPT:REF` binary slimming.

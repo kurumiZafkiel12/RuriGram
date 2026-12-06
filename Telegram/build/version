@@ -3,9 +3,9 @@ AppUpdateVersion   70400604
 AppStorageReadVersion 7004006
 AppVersionStrMajor 7.4
 AppVersionStrOfficial 7.4.6
-AppVersionStrSmall 0.0.4
-AppVersionStrFile  0.0.4.0
-AppVersionStr      0.0.4
+AppVersionStrSmall 0.0.5
+AppVersionStrFile  0.0.5.0
+AppVersionStr      0.0.5
 BetaChannel        0
 AlphaVersion       0
-AppVersionOriginal 0.0.4
+AppVersionOriginal 0.0.5

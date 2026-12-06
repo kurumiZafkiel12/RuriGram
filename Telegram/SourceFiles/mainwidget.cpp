@@ -5,6 +5,8 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include <QtGui/QLinearGradient>
+#include <QtGui/QPainterPath>
 #include "mainwidget.h"
 #include "extras/ui/components/window_appearance.h"
 
@@ -2727,18 +2729,42 @@ void MainWidget::paintCardOverlay(QRect clip) {
 	}
 	auto p = QPainter(_cardOverlay.data());
 	p.setClipRect(clip);
+	p.setRenderHint(QPainter::Antialiasing);
 	const auto fill = Window::ShellBackgroundColor(this);
+	const auto radius = qreal(18);
+	const auto dark = (fill.lightness() < 128);
 
 	for (const auto &r : cardRects()) {
 		if (!r.intersects(clip)) {
 			continue;
 		}
-		ExtrasUi::WindowAppearance::paintTopCorners(
-			p,
-			r,
-			fill,
-			r.left() == 0 && !_controller->filtersWidth(),
-			r.right() + 1 == width());
+		// Clip all 4 corners of each floating column card cleanly against the shell background.
+		const auto rf = QRectF(r);
+		QPainterPath outer;
+		outer.addRect(rf.adjusted(-1., -1., 1., 1.));
+		QPainterPath inner;
+		inner.addRoundedRect(rf, radius, radius);
+		p.setPen(Qt::NoPen);
+		p.setBrush(fill);
+		p.drawPath(outer.subtracted(inner));
+
+		// Apple-native 1px crisp Fresnel rim around each floating glass column card.
+		const auto rimRect = rf.adjusted(0.5, 0.5, -0.5, -0.5);
+		const auto rimRadius = std::max(0., radius - 0.5);
+		auto rim = QLinearGradient(rimRect.topLeft(), rimRect.bottomRight());
+		if (dark) {
+			rim.setColorAt(0.0, QColor(255, 255, 255, 72));
+			rim.setColorAt(0.35, QColor(255, 255, 255, 24));
+			rim.setColorAt(0.75, QColor(255, 255, 255, 14));
+			rim.setColorAt(1.0, QColor(255, 255, 255, 36));
+		} else {
+			rim.setColorAt(0.0, QColor(255, 255, 255, 200));
+			rim.setColorAt(0.40, QColor(0, 0, 0, 22));
+			rim.setColorAt(1.0, QColor(0, 0, 0, 28));
+		}
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(QBrush(rim), 1.0));
+		p.drawRoundedRect(rimRect, rimRadius, rimRadius);
 	}
 }
 
@@ -2934,68 +2960,75 @@ void MainWidget::updateControlsGeometry() {
 			_hider->setGeometry(rect());
 		}
 	} else {
-		const auto columnGap = st::windowColumnGap;
+		const auto pad = 8;
+		const auto topPad = 4;
+		const auto columnGap = std::max(st::windowColumnGap, 8);
+		const auto leftEdge = _controller->filtersWidth() ? 0 : pad;
+		const auto rightEdge = width() - pad;
+		const auto cardHeight = std::max(0, height() - topPad - pad);
 		auto thirdSectionWidth = _thirdSection ? _thirdColumnWidth : 0;
 		if (_dialogs) {
 			accumulate_min(
 				dialogsWidth,
-				width() - st::columnMinimalWidthMain);
+				std::max(0, rightEdge - leftEdge - st::columnMinimalWidthMain));
 		}
-		const auto thirdTop = getThirdSectionTop();
-		// 相邻栏之间只由中间栏让出 columnGap，外侧贴齐窗口。
-		const auto historyLeft = _dialogs ? dialogsWidth + columnGap : 0;
+		const auto thirdTop = getThirdSectionTop() + topPad;
+		const auto thirdHeight = std::max(0, height() - thirdTop - pad);
+		const auto historyLeft = _dialogs ? (leftEdge + dialogsWidth + columnGap) : leftEdge;
 		const auto historyRight = _thirdSection
-			? (width() - thirdSectionWidth - columnGap)
-			: width();
+			? (rightEdge - thirdSectionWidth - columnGap)
+			: rightEdge;
 		const auto historyWidth = _thirdSectionChatWidth
 			? int(base::SafeRound(*_thirdSectionChatWidth))
-			: historyRight - historyLeft;
+			: std::max(0, historyRight - historyLeft);
 		if (_thirdSection) {
 			_thirdSection->setGeometry(
-				width() - thirdSectionWidth,
+				rightEdge - thirdSectionWidth,
 				thirdTop,
 				thirdSectionWidth,
-				height() - thirdTop);
+				thirdHeight);
 		}
 		if (_dialogs) {
 			_dialogs->setGeometryToLeft(
-				0,
-				0,
+				leftEdge,
+				topPad,
 				dialogsWidth,
-				height());
+				cardHeight);
 		}
 		// 卡片间隙已经区分各栏,两条 1px 竖直分隔线设零宽隐藏
 		if (_sideShadow) {
-			_sideShadow->setGeometryToLeft(dialogsWidth, 0, 0, 0);
+			_sideShadow->setGeometryToLeft(leftEdge + dialogsWidth, 0, 0, 0);
 		}
 		if (_thirdShadow) {
 			_thirdShadow->setGeometryToLeft(
-				width() - thirdSectionWidth,
+				rightEdge - thirdSectionWidth,
 				0,
 				0,
 				0);
 		}
 		const auto mainSectionWidth = historyWidth;
+		const auto chatTop = mainSectionTop + topPad;
+		const auto chatHeight = std::max(0, height() - chatTop - pad);
 		if (_callTopBar) {
 			_callTopBar->resizeToWidth(mainSectionWidth);
-			_callTopBar->moveToLeft(historyLeft, 0);
+			_callTopBar->moveToLeft(historyLeft, topPad);
 		}
 		if (_exportTopBar) {
 			_exportTopBar->resizeToWidth(mainSectionWidth);
-			_exportTopBar->moveToLeft(historyLeft, _callTopBarHeight);
+			_exportTopBar->moveToLeft(historyLeft, topPad + _callTopBarHeight);
 		}
 		_history->setGeometryWithTopMoved(QRect(
 			historyLeft,
-			mainSectionTop,
+			chatTop,
 			mainSectionWidth,
-			height() - mainSectionTop
+			chatHeight
 		), _contentScrollAddToY);
 		if (_hider) {
 			_hider->setGeometryToLeft(
 				historyLeft,
-				0,
+				topPad,
 				mainSectionWidth,
-				height());
+				cardHeight);
 		}
 	}
 	if (_mainSection) {

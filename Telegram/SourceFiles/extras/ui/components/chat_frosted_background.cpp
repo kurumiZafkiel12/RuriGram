@@ -3,6 +3,7 @@
 #include "ui/image/image_prepare.h"
 #include "ui/painter.h"
 
+#include <QtGui/QPainterPath>
 #include <QtWidgets/QWidget>
 #include <algorithm>
 #include <utility>
@@ -10,11 +11,11 @@
 namespace ExtrasUi {
 namespace {
 
-constexpr auto kDownsample = 6;
-constexpr auto kBlurRadius = 4;
+constexpr auto kDownsample = 4;
+constexpr auto kBlurRadius = 5;
 constexpr auto kBlurPadding = kDownsample * kBlurRadius;
 constexpr auto kFrameInterval = 16;
-constexpr auto kTintOpacity = 0.46;
+constexpr auto kTintOpacity = 0.34;
 
 } // namespace
 
@@ -141,7 +142,35 @@ void ChatFrostedBackground::paint(QPainter &p, QRect area, QColor tint) {
 	p.save();
 	p.setClipRect(area, Qt::IntersectClip);
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
-	p.drawImage(QRectF(i->area), i->blurred);
+	p.setRenderHint(QPainter::Antialiasing);
+
+	// 1. Subtle convex lens magnification (~2.5%) for the frosted glass core.
+	const auto tileRect = QRectF(i->area);
+	const auto zoomX = tileRect.width() * 0.0125;
+	const auto zoomY = tileRect.height() * 0.0125;
+	p.drawImage(tileRect.adjusted(-zoomX, -zoomY, zoomX, zoomY), i->blurred);
+
+	// 2. Apple Liquid Glass convex rim refraction: clearer pulled-in backdrop along the outer ~7px edge.
+	if (!i->sample.isNull() && area.width() > 20 && area.height() > 20) {
+		const auto rimBand = std::min(7.0, std::min(area.width(), area.height()) * 0.22);
+		const auto outerRect = QRectF(area);
+		const auto innerRect = outerRect.adjusted(rimBand, rimBand, -rimBand, -rimBand);
+		const auto outerR = std::min(outerRect.width(), outerRect.height()) * 0.5;
+		const auto innerR = std::max(0.0, outerR - rimBand);
+		QPainterPath rimRing;
+		rimRing.setFillRule(Qt::OddEvenFill);
+		rimRing.addRoundedRect(outerRect, outerR, outerR);
+		rimRing.addRoundedRect(innerRect, innerR, innerR);
+		p.save();
+		p.setClipPath(rimRing, Qt::IntersectClip);
+		p.setOpacity(0.42);
+		const auto bendX = tileRect.width() * 0.032;
+		const auto bendY = tileRect.height() * 0.032;
+		p.drawImage(tileRect.adjusted(-bendX, -bendY, bendX, bendY), i->sample);
+		p.restore();
+	}
+
+	// 3. Neutral translucent glass veil preserving text readability.
 	tint.setAlphaF(tint.alphaF() * kTintOpacity);
 	p.fillRect(area, tint);
 	p.restore();

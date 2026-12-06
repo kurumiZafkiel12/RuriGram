@@ -448,13 +448,13 @@ QColor rootTintColor(not_null<const QWidget*> widget) {
 		!= int(::WindowMaterial::Acrylic)) {
 		return QColor(Qt::transparent);
 	}
-	// Liquid Glass (KurumiGram) translucent glass tint over Acrylic backdrop.
+	// Apple-native neutral translucent glass tint over Acrylic backdrop.
 	if (!Window::Theme::IsNightMode()) {
-		return QColor(246, 248, 255, 165);
+		return QColor(255, 255, 255, 155);
 	}
 	return dynamic_cast<const Ui::PopupMenu*>(widget->window())
-		? QColor(20, 24, 52, 196)
-		: QColor(18, 22, 48, 184);
+		? QColor(22, 22, 24, 185)
+		: QColor(24, 24, 26, 175);
 }
 
 QColor cardColor(const QWidget *widget, QColor opaque) {
@@ -463,14 +463,13 @@ QColor cardColor(const QWidget *widget, QColor opaque) {
 	}
 	if (widget->window()->property(kModeProperty).toInt()
 		== int(::WindowMaterial::Acrylic)) {
-		// Liquid Glass elevated panel tint (KurumiGram glass.rs chrome/bubble tone).
 		return Window::Theme::IsNightMode()
-			? QColor(200, 210, 255, 24)
-			: QColor(250, 251, 255, 118);
+			? QColor(255, 255, 255, 16)
+			: QColor(255, 255, 255, 96);
 	}
 	return Window::Theme::IsNightMode()
-		? QColor(20, 24, 52, 0xCC)
-		: QColor(0xFA, 0xFB, 0xFF, 0xCC);
+		? QColor(28, 28, 30, 0xCC)
+		: QColor(0xFF, 0xFF, 0xFF, 0xCC);
 }
 
 QColor secondaryColor(QColor normal) {
@@ -532,14 +531,13 @@ QColor widgetColor(
 		return normal.alpha() == 255 ? cardColor(widget.get(), normal) : normal;
 	case Ui::WidgetColorRole::Hover: {
 		return Window::Theme::IsNightMode()
-			? QColor(220, 228, 255, 26)
-			: QColor(22, 26, 46, 20);
+			? QColor(255, 255, 255, 22)
+			: QColor(0, 0, 0, 16);
 	}
 	case Ui::WidgetColorRole::Border: {
-		// Liquid Glass specular rim highlight.
 		return Window::Theme::IsNightMode()
-			? QColor(215, 224, 255, 48)
-			: QColor(92, 124, 255, 44);
+			? QColor(255, 255, 255, 34)
+			: QColor(0, 0, 0, 24);
 	}
 	}
 	Unexpected("Invalid widget color role.");
