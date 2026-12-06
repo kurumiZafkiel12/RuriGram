@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.7
+
+- **Hotfix for v0.0.6 Startup Crash**:
+  - Removed re-entrant `QWidget::render()` call inside `Dialogs::Widget`'s `FloatingSurfaceHost` paint pass and broke the `widthValue()` / `sizeValue()` recursive layout loop on the Plan A bottom floating folder island.
+  - Added 32-bit image & empty-size safety guards in `ChatFrostedBackground::sampleBilinear`.
+
 ## 0.0.6
 
 - **Plan A Layout Redesign (Floating Bottom Liquid Glass Dock)**:

@@ -588,47 +588,13 @@ Widget::Widget(
 	_scroll->scrolls(
 	) | rpl::on_next([=] {
 		listScrollUpdated();
-		if (_dialogsGlassHost) {
-			_dialogsGlassHost->invalidate();
-		}
 	}, lifetime());
-
-	_dialogsGlassHost = std::make_unique<ExtrasUi::FloatingSurfaceHost>(
-		this,
-		[=](Painter &p, QRect area) {
-			if (_capturingDialogsBackdrop
-				|| !_scroll
-				|| _scroll->isHidden()
-				|| _showAnimation) {
-				return false;
-			}
-			const auto clip = area.intersected(_scroll->geometry());
-			p.fillRect(area, st::dialogsBg);
-			if (clip.isEmpty()) {
-				return true;
-			}
-			_capturingDialogsBackdrop = true;
-			const auto guard = gsl::finally([&] {
-				_capturingDialogsBackdrop = false;
-			});
-			_scroll->render(
-				&p,
-				clip.topLeft(),
-				QRegion(clip.translated(-_scroll->pos())),
-				QWidget::DrawChildren);
-			return true;
-		});
 
 	session().data().chatsListChanges(
 	) | rpl::filter([=](Data::Folder *folder) {
 		return (folder == _inner->shownFolder());
 	}) | rpl::on_next([=] {
-		Ui::PostponeCall(this, [=] {
-			listScrollUpdated();
-			if (_dialogsGlassHost) {
-				_dialogsGlassHost->invalidate();
-			}
-		});
+		Ui::PostponeCall(this, [=] { listScrollUpdated(); });
 	}, lifetime());
 
 	setAttribute(Qt::WA_InputMethodEnabled);
@@ -2315,26 +2281,23 @@ void Widget::toggleFiltersMenu(bool enabled) {
 			.maskInput = true,
 		});
 
+		_chatFiltersInner = inner;
 		raw->shownValue() | rpl::on_next([=](bool shown) {
 			settingsBtn->setVisible(shown);
 		}, settingsBtn->lifetime());
 
-		raw->widthValue() | rpl::on_next([=](int w) {
-			if (w > 0) {
-				inner->resizeToWidth(w);
-				inner->move(0, std::max(0, (raw->height() - inner->height()) / 2));
-			}
-		}, raw->lifetime());
-
 		raw->resizeToWidth(width());
 		inner->sizeValue() | rpl::on_next([=, this](const QSize &s) {
 			const auto h = std::max(44, s.height());
-			raw->resize(raw->width(), h);
-			inner->move(0, std::max(0, (h - s.height()) / 2));
-			updateControlsGeometry();
+			if (raw->height() != h) {
+				raw->resize(raw->width(), h);
+				updateControlsGeometry();
+			}
+			inner->move(0, std::max(0, (raw->height() - s.height()) / 2));
 		}, _chatFilters->lifetime());
 		updateControlsGeometry();
 	} else {
+		_chatFiltersInner = nullptr;
 		_chatFilters = nullptr;
 		_planASettingsButton = nullptr;
 		updateControlsGeometry();
@@ -5433,7 +5396,16 @@ void Widget::updateControlsGeometry() {
 				80,
 				barw - dockMargin * 2 - (orbSize ? (orbSize + dockGap) : 0));
 			const auto dockY = height() - bottomSkip - dockMargin - dockHeight;
-			_chatFilters->setGeometry(dockMargin, dockY, islandWidth, dockHeight);
+			const auto targetRect = QRect(dockMargin, dockY, islandWidth, dockHeight);
+			if (_chatFilters->geometry() != targetRect) {
+				_chatFilters->setGeometry(targetRect);
+			}
+			if (_chatFiltersInner && _chatFiltersInner->width() != islandWidth) {
+				_chatFiltersInner->resizeToWidth(islandWidth);
+				_chatFiltersInner->move(
+					0,
+					std::max(0, (dockHeight - _chatFiltersInner->height()) / 2));
+			}
 			_chatFilters->raise();
 			if (_planASettingsButton) {
 				_planASettingsButton->setGeometry(

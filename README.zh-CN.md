@@ -27,12 +27,12 @@ RuriGram 是基于 [AstraGram Desktop](https://github.com/Kindness-Kismet/AstraG
 
 ## 下载
 
-[**RuriGram 0.0.6**](https://github.com/kurumiZafkiel12/RuriGram/releases/tag/v0.0.6) 提供 Windows x64 安装版和便携版。
+[**RuriGram 0.0.7**](https://github.com/kurumiZafkiel12/RuriGram/releases/tag/v0.0.7) 提供 Windows x64 安装版和便携版。
 
 | 版本 | 下载 | 使用方式 |
 |---|---|---|
-| 安装版 | [下载 EXE](https://github.com/kurumiZafkiel12/RuriGram/releases/download/v0.0.6/RuriGram-v0.0.6-win-x64-setup.exe) | 双击安装，无需管理员权限。 |
-| 便携版 | [下载 ZIP](https://github.com/kurumiZafkiel12/RuriGram/releases/download/v0.0.6/RuriGram-v0.0.6-win-x64.zip) | 解压整个压缩包后运行 `RuriGram.exe`。 |
+| 安装版 | [下载 EXE](https://github.com/kurumiZafkiel12/RuriGram/releases/download/v0.0.7/RuriGram-v0.0.7-win-x64-setup.exe) | 双击安装，无需管理员权限。 |
+| 便携版 | [下载 ZIP](https://github.com/kurumiZafkiel12/RuriGram/releases/download/v0.0.7/RuriGram-v0.0.7-win-x64.zip) | 解压整个压缩包后运行 `RuriGram.exe`。 |
 
 安装包未做数字签名。请通过发布页下载新版本。
 

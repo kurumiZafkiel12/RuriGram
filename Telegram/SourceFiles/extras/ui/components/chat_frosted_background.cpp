@@ -38,6 +38,9 @@ constexpr auto kLightTintOpacity = 0.18;
 		float y) {
 	const auto w = img.width();
 	const auto h = img.height();
+	if (w <= 0 || h <= 0 || img.depth() != 32) {
+		return qRgb(0, 0, 0);
+	}
 	const auto cx = std::clamp(x, 0.0f, float(w - 1));
 	const auto cy = std::clamp(y, 0.0f, float(h - 1));
 	const auto ix = int(cx);
