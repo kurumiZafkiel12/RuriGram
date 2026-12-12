@@ -17,11 +17,15 @@
 
 <br>
 
+## 简介
+
 RuriGram 是基于 [AstraGram Desktop](https://github.com/Kindness-Kismet/AstraGram-Desktop) 的非官方 Telegram 桌面客户端。
 它使用 Telegram API，并继承了上游的桌面界面定制功能。
 
 你可以按自己的习惯调整圆角、消息气泡、输入区按钮、侧边菜单、表情显示和中英文间距。
 夜间主题使用纯色背景，通过面板、控件和边框的颜色区分界面层次。
+
+在此之上，RuriGram 还带一层 Apple Liquid Glass 液态玻璃视觉：聊天列表底部悬浮的玻璃文件夹岛与圆形设置键、带菲涅尔高光边缘的半透明玻璃消息气泡、悬浮表面的 SDF 边缘折射，以及可与聊天背景共用或交互裁切的侧栏壁纸。隐身模式、消息留档（防撤回）与关键词/正则过滤内置且默认解锁。
 
 仓库也提供面向 AI 编程助手的项目规范、仅在调试构建中启用的调试服务，以及自动处理依赖和编译的脚本，方便修改后直接验证。
 
@@ -38,6 +42,7 @@ RuriGram 是基于 [AstraGram Desktop](https://github.com/Kindness-Kismet/AstraG
 
 ## 导航
 
+- [简介](#简介)
 - [自定义功能](#自定义功能)
 - [下载](#下载)
 - [从源码构建](#从源码构建)
@@ -48,7 +53,6 @@ RuriGram 是基于 [AstraGram Desktop](https://github.com/Kindness-Kismet/AstraG
 - [仓库结构](#仓库结构)
 - [许可证](#许可证)
 - [致谢](#致谢)
-- [支持项目](#支持项目)
 
 ## 自定义功能
 
@@ -185,7 +189,7 @@ docker run --rm \
 
 ### macOS
 
-依赖在本机编译，使用 Qt 6.11.2 和正式版配置，保存在源码目录旁的 `Libraries/` 中。
+依赖在本机编译，使用 Qt 6.12.0 和正式版配置，保存在源码目录旁的 `Libraries/` 中。
 
 **环境要求**：Xcode 14+、[Homebrew](https://brew.sh)、Python 3（由 `xcode-select --install` 提供）和约 40 GB 可用空间。
 

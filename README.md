@@ -17,6 +17,8 @@
 
 <br>
 
+## About
+
 RuriGram is an unofficial Telegram desktop client based on [AstraGram Desktop](https://github.com/Kindness-Kismet/AstraGram-Desktop).
 It uses the Telegram API and inherits AstraGram Desktop’s customization features.
 
@@ -26,6 +28,14 @@ compose area, which entries live in the side drawer, how emoji are rendered,
 how Chinese and English text sit next to each other — all of it is a toggle
 away. The night theme uses flat surface colours with distinct panels, controls
 and borders.
+
+On top of that, RuriGram carries an Apple Liquid Glass visual layer: a
+floating glass folder island and round settings button at the bottom of the
+chat list, translucent glass message bubbles with a Fresnel rim highlight,
+SDF-based edge refraction on floating surfaces, and a sidebar wallpaper that
+can be shared with the chat background or cropped interactively. Ghost Mode,
+message archive (anti-recall) and keyword/regex filters are built in and
+unlocked by default.
 
 It is also built to be worked on quickly. The repository carries a specification
 written for AI coding assistants, a debug server inside Debug builds, and build
@@ -48,6 +58,7 @@ The installer is unsigned. Download new versions from GitHub Releases.
 
 ## Navigation
 
+- [About](#about)
 - [Customization](#-customization)
 - [Download](#-download)
 - [Building from Source](#-building-from-source)
@@ -58,7 +69,6 @@ The installer is unsigned. Download new versions from GitHub Releases.
 - [Repository Layout](#-repository-layout)
 - [License](#-license)
 - [Acknowledgements](#-acknowledgements)
-- [Support](#-support)
 
 <br>
 
